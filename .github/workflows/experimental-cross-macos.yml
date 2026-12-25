@@ -71,8 +71,8 @@ jobs:
           }
           """
           code = code.replace(
-              "eframe::NativeOptions { viewport, wgpu_options, ..defaults }",
-              "eframe::NativeOptions { viewport, wgpu_options, renderer: select_best_renderer(), ..defaults }"
+              "let result = eframe::run_native(",
+              "options.renderer = select_best_renderer();\n    let result = eframe::run_native("
           ) + "\n" + detector
           with open("apps/notecraft/src/main.rs", "w") as f:
               f.write(code)
