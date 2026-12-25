@@ -14,6 +14,7 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
+      fail-fast: false
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
@@ -37,44 +38,36 @@ jobs:
 
           detector = """
           fn select_best_renderer() -> eframe::Renderer {
-              if let Ok(val) = std::env::var("NOTECRAFT_RENDERER") {
-                  if val.eq_ignore_ascii_case("glow") { return eframe::Renderer::Glow; }
-                  if val.eq_ignore_ascii_case("wgpu") { return eframe::Renderer::Wgpu; }
-              }
-              use std::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
-              fn dummy_waker() -> RawWaker {
-                  fn no_op(_: *const ()) {}
-                  fn clone(_: *const ()) -> RawWaker { dummy_waker() }
-                  static VTABLE: RawWakerVTable = RawWakerVTable::new(clone, no_op, no_op, no_op);
-                  RawWaker::new(std::ptr::null(), &VTABLE)
-              }
-              let instance = eframe::wgpu::Instance::default();
-              let mut fut = std::pin::pin!(instance.request_adapter(&eframe::wgpu::RequestAdapterOptions {
-                  power_preference: eframe::wgpu::PowerPreference::LowPower,
-                  force_fallback_adapter: false,
-                  compatible_surface: None,
-              }));
-              let waker = unsafe { Waker::from_raw(dummy_waker()) };
-              let mut cx = Context::from_waker(&waker);
-              let adapter = match fut.as_mut().poll(&mut cx) {
-                  Poll::Ready(res) => res,
-                  _ => None,
-              };
-              match adapter {
-                  Some(a) => {
-                      let info = a.get_info();
-                      let name = info.name.to_lowercase();
-                      let is_cpu = info.device_type == eframe::wgpu::DeviceType::Cpu;
-                      let is_incomplete_vulkan = info.backend == eframe::wgpu::Backend::Vulkan
-                          && (name.contains("ivybridge") || name.contains("haswell") || name.contains("hd graphics 4000") || name.contains("hd graphics 2500"));
-                      if is_cpu || is_incomplete_vulkan {
-                          eframe::Renderer::Glow
-                      } else {
-                          eframe::Renderer::Wgpu
-                      }
-                  }
-                  None => eframe::Renderer::Glow,
-              }
+            if let Ok(val) = std::env::var("NOTECRAFT_RENDERER") {
+                if val.eq_ignore_ascii_case("glow") { return eframe::Renderer::Glow; }
+                if val.eq_ignore_ascii_case("wgpu") { return eframe::Renderer::Wgpu; }
+            }
+            let instance = eframe::wgpu::Instance::default();
+            let mut fut = std::pin::pin!(instance.request_adapter(&eframe::wgpu::RequestAdapterOptions {
+                power_preference: eframe::wgpu::PowerPreference::LowPower,
+                ..Default::default()
+            }));
+            let waker = std::task::Waker::noop();
+            let mut cx = std::task::Context::from_waker(waker);
+            let adapter = match fut.as_mut().poll(&mut cx) {
+                std::task::Poll::Ready(Ok(a)) => Some(a),
+                _ => None,
+            };
+            match adapter {
+                Some(a) => {
+                    let info = a.get_info();
+                    let name = info.name.to_lowercase();
+                    let is_cpu = info.device_type == eframe::wgpu::DeviceType::Cpu;
+                    let is_incomplete_vulkan = info.backend == eframe::wgpu::Backend::Vulkan
+                        && (name.contains("ivybridge") || name.contains("haswell") || name.contains("hd graphics 4000") || name.contains("hd graphics 2500"));
+                    if is_cpu || is_incomplete_vulkan {
+                        eframe::Renderer::Glow
+                    } else {
+                        eframe::Renderer::Wgpu
+                    }
+                }
+                None => eframe::Renderer::Glow,
+            }
           }
           """
           code = code.replace(
@@ -105,7 +98,7 @@ jobs:
             runner: macos-15-intel
             target: x86_64-apple-darwin
           - arch: aarch64
-            runner: macos-15
+            runner: macos-15-intel
             target: aarch64-apple-darwin
     runs-on: ${{ matrix.runner }}
     env:
@@ -123,33 +116,21 @@ jobs:
 
           detector = """
           fn select_best_renderer() -> eframe::Renderer {
-              if let Ok(val) = std::env::var("NOTECRAFT_RENDERER") {
-                  if val.eq_ignore_ascii_case("glow") { return eframe::Renderer::Glow; }
-                  if val.eq_ignore_ascii_case("wgpu") { return eframe::Renderer::Wgpu; }
-              }
-              use std::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
-              fn dummy_waker() -> RawWaker {
-                  fn no_op(_: *const ()) {}
-                  fn clone(_: *const ()) -> RawWaker { dummy_waker() }
-                  static VTABLE: RawWakerVTable = RawWakerVTable::new(clone, no_op, no_op, no_op);
-                  RawWaker::new(std::ptr::null(), &VTABLE)
-              }
-              let instance = eframe::wgpu::Instance::default();
-              let mut fut = std::pin::pin!(instance.request_adapter(&eframe::wgpu::RequestAdapterOptions {
-                  power_preference: eframe::wgpu::PowerPreference::LowPower,
-                  force_fallback_adapter: false,
-                  compatible_surface: None,
-              }));
-              let waker = unsafe { Waker::from_raw(dummy_waker()) };
-              let mut cx = Context::from_waker(&waker);
-              let adapter = match fut.as_mut().poll(&mut cx) {
-                  Poll::Ready(res) => res,
-                  _ => None,
-              };
-              match adapter {
-                  Some(a) if a.get_info().device_type != eframe::wgpu::DeviceType::Cpu => eframe::Renderer::Wgpu,
-                  _ => eframe::Renderer::Glow,
-              }
+            if let Ok(val) = std::env::var("NOTECRAFT_RENDERER") {
+                if val.eq_ignore_ascii_case("glow") { return eframe::Renderer::Glow; }
+                if val.eq_ignore_ascii_case("wgpu") { return eframe::Renderer::Wgpu; }
+            }
+            let instance = eframe::wgpu::Instance::default();
+            let mut fut = std::pin::pin!(instance.request_adapter(&eframe::wgpu::RequestAdapterOptions {
+                power_preference: eframe::wgpu::PowerPreference::LowPower,
+                ..Default::default()
+            }));
+            let waker = std::task::Waker::noop();
+            let mut cx = std::task::Context::from_waker(waker);
+            match fut.as_mut().poll(&mut cx) {
+                std::task::Poll::Ready(Ok(a)) if a.get_info().device_type != eframe::wgpu::DeviceType::Cpu => eframe::Renderer::Wgpu,
+                _ => eframe::Renderer::Glow,
+            }
           }
           """
           code = code.replace(
@@ -159,6 +140,7 @@ jobs:
           with open("apps/notecraft/src/main.rs", "w") as f:
               f.write(code)
           '
+          rustup target add ${{ matrix.target }}
           cargo build --release -p notecraft --target ${{ matrix.target }}
           mkdir -p ../out
           tar -czf ../out/notecraft-${VERSION}-macos-${{ matrix.arch }}.tar.gz -C target/${{ matrix.target }}/release notecraft
@@ -222,7 +204,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: gh-pages
       - uses: actions/download-artifact@v4
@@ -274,54 +256,64 @@ jobs:
           SHA_ARM=$(sha256sum "releases/$TAR_ARM" | awk '{print $1}')
           SIZE_ARM=$(stat -c%s "releases/$TAR_ARM")
 
-          cat <<EOF > macports/editors/notecraft/Portfile
-          # -*- coding: utf-8; mode: tcl; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- vim:fenc=utf-8:ft=tcl:et:sw=4:ts=4:sts=4
+          VERSION="$VERSION" REPO_URL="$REPO_URL" \
+          RMD_X64="$RMD_X64" SHA_X64="$SHA_X64" SIZE_X64="$SIZE_X64" \
+          RMD_ARM="$RMD_ARM" SHA_ARM="$SHA_ARM" SIZE_ARM="$SIZE_ARM" \
+          python3 -c '
+          import os
+          v = os.environ["VERSION"]
+          repo = os.environ["REPO_URL"]
+          portfile = f"""# -*- coding: utf-8; mode: tcl; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*-
 
           PortSystem          1.0
 
           name                notecraft
-          version             ${VERSION}
+          version             {v}
           categories          editors
           platforms           darwin
           supported_archs     x86_64 arm64
-          license             {MIT Apache-2}
+          license             {{MIT Apache-2}}
           maintainers         nomaintainer
 
           description         Clean-room OneNote alternative built in Rust
           long_description    Offline-first notebook and note-taking application with automatic Wgpu/Glow rendering for legacy and modern Macs.
           homepage            https://github.com
 
-          master_sites        ${REPO_URL}/releases/
+          master_sites        {repo}/releases/
 
-          if {\${configure.build_arch} eq "arm64"} {
-              distname        notecraft-\${version}-macos-aarch64
-              checksums       rmd160  ${RMD_ARM} \\
-                              sha256  ${SHA_ARM} \\
-                              size    ${SIZE_ARM}
-          } else {
-              distname        notecraft-\${version}-macos-x86_64
-              checksums       rmd160  ${RMD_X64} \\
-                              sha256  ${SHA_X64} \\
-                              size    ${SIZE_X64}
-          }
+          if {{${{configure.build_arch}} eq "arm64"}} {{
+              distname        notecraft-${{version}}-macos-aarch64
+              checksums       rmd160  {os.environ["RMD_ARM"]} \\
+                              sha256  {os.environ["SHA_ARM"]} \\
+                              size    {os.environ["SIZE_ARM"]}
+          }} else {{
+              distname        notecraft-${{version}}-macos-x86_64
+              checksums       rmd160  {os.environ["RMD_X64"]} \\
+                              sha256  {os.environ["SHA_X64"]} \\
+                              size    {os.environ["SIZE_X64"]}
+          }}
 
           extract.mkdir       yes
           use_configure       no
-          build               {}
+          build               {{}}
 
-          destroot {
-              xinstall -m 0755 \${worksrcpath}/notecraft \${destroot}\${prefix}/bin/notecraft
-          }
-          EOF
+          destroot {{
+              xinstall -m 0755 ${{worksrcpath}}/notecraft ${{destroot}}${{prefix}}/bin/notecraft
+          }}
+          """
+          with open("macports/editors/notecraft/Portfile", "w") as f:
+              f.write("\n".join(line[10:] if line.startswith("          ") else line for line in portfile.splitlines()))
+          '
 
           # Generar PortIndex y firmarlo con GPG
           cd macports
-          python3 -c '
+          VERSION="$VERSION" python3 -c '
           import os
+          v = os.environ["VERSION"]
           with open("PortIndex", "w") as out:
-              out.write(f"notecraft {os.environ[\"VERSION\"]}\n")
-              out.write(f"variants {{}} portdir editors/notecraft description {{Clean-room OneNote alternative built in Rust}} homepage https://github.com epoch 0 platforms darwin name notecraft license {{MIT Apache-2}} maintainers nomaintainer long_description {{Offline-first notebook app}} version {os.environ[\"VERSION\"]} categories editors\n")
-          ' VERSION="$VERSION"
+              out.write(f"notecraft {v}\n")
+              out.write(f"variants {{}} portdir editors/notecraft description {{Clean-room OneNote alternative built in Rust}} homepage https://github.com epoch 0 platforms darwin name notecraft license {{MIT Apache-2}} maintainers nomaintainer long_description {{Offline-first notebook app}} version {v} categories editors\n")
+          '
           gpg --batch --yes --detach-sign --armor PortIndex
           cd ..
 
