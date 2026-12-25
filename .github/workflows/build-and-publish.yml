@@ -258,6 +258,7 @@ jobs:
           '
 
           unset ANDROID_KEYSTORE ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD
+          sed -i 's/apksigner sign/find android -name "*.so" -exec llvm-strip --strip-unneeded {} + \&\& apksigner sign/' android/build.sh
           bash android/build.sh
 
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n1)
@@ -347,9 +348,7 @@ jobs:
           cfg = f"""repo_url: "{os.environ["REPO_URL"]}/fdroid/repo"
           repo_name: "CraftRepo F-Droid"
           repo_description: "Signed Craft apps repository"
-          mirrors:
-            - "{os.environ["REL_BASE"]}"
-          keystore: keystore.p12
+keystore: keystore.p12
           repo_keyalias: craftrepo
           keystorepass: ""
           keypass: ""
@@ -490,7 +489,7 @@ jobs:
                   out.write(page)
           '
 
-          find . -type f \( -name "*.deb" -o -name "*.rpm" -o -name "*.apk" -o -name "*.tar.gz" \) -delete
+          find . -type f \( -name "*.deb" -o -name "*.rpm" -o -name "*.tar.gz" \) -delete
           rm -rf artifacts staging upload_bin
 
       - name: Deploy repositories to GitHub Pages
