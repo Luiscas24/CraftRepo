@@ -84,8 +84,7 @@ jobs:
           mkdir -p ../out
           cargo build --release -p notecraft --target ${{ matrix.target }}
           cargo deb -p notecraft --no-build --target ${{ matrix.target }} -o ../out/notecraft_${{ env.VERSION }}_${{ matrix.arch }}.deb
-          cargo generate-rpm -p apps/notecraft --target ${{ matrix.target }} -o ../out/notecraft-${{ env.VERSION }}-1.${{ matrix.arch }}.rpm
-      - uses: actions/upload-artifact@v4
+          fpm -s deb -t rpm -p ../out/notecraft-${{ env.VERSION }}-1.${{ matrix.arch }}.rpm ../out/notecraft_${{ env.VERSION }}_${{ matrix.arch }}.deb
         with:
           name: linux-${{ matrix.arch }}
           path: out/*
