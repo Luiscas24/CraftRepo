@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Clone upstream NoteCraft
         run: |
-          git clone --depth 1 https://github.com src
+          git clone --depth 1 https://github.com/AlienTechSoftware/notecraft.git src
           cd src
           echo "VERSION=$(grep -m1 '^version =' Cargo.toml | cut -d'"' -f2)" >> $GITHUB_ENV
       - name: Install Linux graphics & packaging deps
@@ -112,7 +112,7 @@ jobs:
     steps:
       - name: Clone and patch smart GPU auto-detection
         run: |
-          git clone --depth 1 https://github.com src
+          git clone --depth 1 https://github.com/AlienTechSoftware/notecraft.git src
           cd src
           VERSION=$(grep -m1 '^version =' Cargo.toml | cut -d'"' -f2)
           sed -i '' 's/features = \["clipboard"\]/features = ["clipboard", "glow"]/' apps/notecraft/Cargo.toml
@@ -171,7 +171,7 @@ jobs:
     steps:
       - name: Clone and setup Android SDK
         run: |
-          git clone --depth 1 https://github.com src
+          git clone --depth 1 https://github.com/AlienTechSoftware/notecraft.git src
           bash src/android/ci-setup.sh
       - name: Patch smart GPU auto-detection and build signed APK
         working-directory: src
