@@ -156,27 +156,12 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/AlienTechSoftware/notecraft.git src
           bash src/android/ci-setup.sh
-      - name: Patch smart GPU auto-detection and build signed APK
+            - name: Patch smart GPU auto-detection and build signed APK
         working-directory: src
-        env:
-          ANDROID_KEYSTORE: ${{ runner.temp }}/release.p12
-          ANDROID_KEYSTORE_PASSWORD: ""
-          ANDROID_KEY_ALIAS: craftrepo
-          ANDROID_KEY_PASSWORD: ""
         run: |
-          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$ANDROID_KEYSTORE"
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "${{ runner.temp }}/release.p12"
           sed -i 's/"persistence", "wgpu"/"persistence", "wgpu", "glow"/' android/Cargo.toml
           sed -i 's/--locked//g' android/build.sh
-          python3 -c '
-          with open("android/build.sh", "r") as f:
-              sh = f.read()
-          sh = sh.replace("-z \"$ANDROID_KEYSTORE_PASSWORD\"", "false")
-          sh = sh.replace("-z \"${ANDROID_KEYSTORE_PASSWORD:-}\"", "false")
-          sh = sh.replace("-z \"$ANDROID_KEY_PASSWORD\"", "false")
-          sh = sh.replace("-z \"${ANDROID_KEY_PASSWORD:-}\"", "false")
-          with open("android/build.sh", "w") as f:
-              f.write(sh)
-          '
 
           python3 -c '
           with open("android/src/activity.rs", "r") as f:
@@ -203,8 +188,22 @@ jobs:
           with open("android/src/activity.rs", "w") as f:
               f.write(code)
           '
+
+          unset ANDROID_KEYSTORE ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD
           bash android/build.sh
-          mkdir -p ../out && cp dist/android/*.apk ../out/
+
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n1)
+          RAW_APK=$(find dist/android -name "*.apk" | head -n1)
+          mkdir -p ../out
+          "$APKSIGNER" sign \
+            --ks "${{ runner.temp }}/release.p12" \
+            --ks-type PKCS12 \
+            --ks-pass pass: \
+            --ks-key-alias craftrepo \
+            --key-pass pass: \
+            --out "../out/notecraft-android-arm64.apk" \
+            "$RAW_APK"
+          "$APKSIGNER" verify --verbose "../out/notecraft-android-arm64.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: android-apk
