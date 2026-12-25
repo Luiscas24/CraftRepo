@@ -183,13 +183,32 @@ jobs:
 
           detector = """
           fn select_android_renderer() -> eframe::Renderer {
-              if let Ok(out) = std::process::Command::new("getprop").arg("ro.hardware.egl").output() {
-                  let gpu = String::from_utf8_lossy(&out.stdout).to_lowercase();
-                  if gpu.contains("powervr") || gpu.contains("rogue") || gpu.contains("mali-4") {
-                      return eframe::Renderer::Glow;
-                  }
-              }
-              eframe::Renderer::Wgpu
+            unsafe extern "C" {
+                fn __system_property_get(name: *const std::ffi::c_char, value: *mut std::ffi::c_char) -> std::ffi::c_int;
+            }
+            let read_prop = |key: &str| -> String {
+                let Ok(c_key) = std::ffi::CString::new(key) else { return String::new() };
+                let mut buf = [0u8; 128];
+                let len = unsafe { __system_property_get(c_key.as_ptr(), buf.as_mut_ptr().cast()) };
+                if len > 0 {
+                    String::from_utf8_lossy(&buf[..len as usize]).to_lowercase()
+                } else {
+                    String::new()
+                }
+            };
+
+            let egl = read_prop("ro.hardware.egl");
+            let platform = read_prop("ro.board.platform");
+            let hardware = read_prop("ro.hardware");
+            let vulkan = read_prop("ro.hardware.vulkan");
+
+            if egl.contains("powervr") || egl.contains("rogue") || egl.contains("mali-4")
+                || platform.starts_with("mt676") || platform.starts_with("mt65")
+                || hardware.contains("mt676") || vulkan.is_empty()
+            {
+                return eframe::Renderer::Glow;
+            }
+            eframe::Renderer::Wgpu
           }
           """
           code = code.replace(
