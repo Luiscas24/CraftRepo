@@ -1,0 +1,157 @@
+name: Build and Publish NoteCraft (APT / DNF / Brew / F-Droid)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * 1'
+
+jobs:
+  build-linux:
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clone upstream NoteCraft
+        run: |
+          git clone --depth 1 https://github.com src
+          cd src
+          echo "VERSION=$(grep -m1 '^version =' Cargo.toml | cut -d'"' -f2)" >> $GITHUB_ENV
+      - name: Install Linux graphics & packaging deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libgtk-3-dev rpm
+          cargo install cargo-deb cargo-generate-rpm
+      - name: Build standard and Glow variants
+        working-directory: src
+        run: |
+          cargo build --release -p notecraft --target ${{ matrix.target }}
+          cargo deb -p notecraft --no-build --target ${{ matrix.target }} -o ../out/notecraft_${{ env.VERSION }}_${{ matrix.arch }}.deb
+          cargo generate-rpm -p apps/notecraft --target ${{ matrix.target }} -o ../out/notecraft-${{ env.VERSION }}-1.${{ matrix.arch }}.rpm
+          sed -i 's/features = \["clipboard"\]/features = ["clipboard", "glow"]/' apps/notecraft/Cargo.toml
+          sed -i 's/eframe::NativeOptions { viewport, wgpu_options, ..defaults }/eframe::NativeOptions { viewport, wgpu_options, renderer: eframe::Renderer::Glow, ..defaults }/' apps/notecraft/src/main.rs
+          sed -i 's/^name = "notecraft"/name = "notecraft-glow"/' apps/notecraft/Cargo.toml
+          cargo build --release -p notecraft-glow --target ${{ matrix.target }}
+          cargo deb -p notecraft-glow --no-build --target ${{ matrix.target }} -o ../out/notecraft-glow_${{ env.VERSION }}_${{ matrix.arch }}.deb
+          cargo generate-rpm -p apps/notecraft --target ${{ matrix.target }} -o ../out/notecraft-glow-${{ env.VERSION }}-1.${{ matrix.arch }}.rpm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: out/*
+
+  build-macos:
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: macos-15-intel
+            target: x86_64-apple-darwin
+          - arch: aarch64
+            runner: macos-14
+            target: aarch64-apple-darwin
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Clone and patch Glow
+        run: |
+          git clone --depth 1 https://github.com src
+          cd src
+          VERSION=$(grep -m1 '^version =' Cargo.toml | cut -d'"' -f2)
+          sed -i '' 's/features = \["clipboard"\]/features = ["clipboard", "glow"]/' apps/notecraft/Cargo.toml
+          sed -i '' 's/eframe::NativeOptions { viewport, wgpu_options, ..defaults }/eframe::NativeOptions { viewport, wgpu_options, renderer: eframe::Renderer::Glow, ..defaults }/' apps/notecraft/src/main.rs
+          cargo build --release -p notecraft --target ${{ matrix.target }}
+          mkdir -p ../out
+          tar -czf ../out/notecraft-${VERSION}-macos-${{ matrix.arch }}-glow.tar.gz -C target/${{ matrix.target }}/release notecraft
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: out/*.tar.gz
+
+  build-android:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Clone and setup Android SDK
+        run: |
+          git clone --depth 1 https://github.com src
+          bash src/android/ci-setup.sh
+      - name: Patch Glow and build signed APK
+        working-directory: src
+        env:
+          ANDROID_KEYSTORE: ${{ runner.temp }}/release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$ANDROID_KEYSTORE"
+          sed -i 's/"persistence", "wgpu"/"persistence", "wgpu", "glow"/' android/Cargo.toml
+          sed -i 's/let options = eframe::NativeOptions {/let options = eframe::NativeOptions {\n        renderer: eframe::Renderer::Glow,/' android/src/activity.rs
+          sed -i 's/fn on_exit(&mut self) {/fn on_exit(\&mut self, _gl: Option<\&eframe::glow::Context>) {/' android/src/activity.rs
+          bash android/build.sh
+          mkdir -p ../out && cp dist/android/*.apk ../out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: out/*.apk
+
+  publish-repos:
+    needs: [build-linux, build-macos, build-android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Install repo & signing tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev createrepo-c rpm fdroidserver gnupg
+      - name: Import GPG key and sign APT / DNF / F-Droid / Brew
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          echo "$GPG_PRIVATE_KEY" | gpg --batch --import
+          KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '/^sec:/ {print $5; exit}')
+          mkdir -p apt/pool/main rpm fdroid/repo Formula releases
+          cp artifacts/*.deb apt/pool/main/
+          cp artifacts/*.rpm rpm/
+          cp artifacts/*.apk fdroid/repo/
+          cp artifacts/*.tar.gz releases/
+
+          # 1. APT signed metadata
+          cd apt && dpkg-scanpackages --multiversion pool/ > Packages && gzip -kf Packages
+          apt-ftparchive release . > Release
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$GPG_PASSPHRASE" -abs -o Release.gpg Release
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$GPG_PASSPHRASE" --clearsign -o InRelease Release
+          cd ..
+
+          # 2. DNF/YUM signed metadata
+          rpm --define "_gpg_name $KEY_ID" --addsign rpm/*.rpm
+          createrepo_c rpm/
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$GPG_PASSPHRASE" --detach-sign --armor rpm/repodata/repomd.xml
+
+          # 3. F-Droid repo index
+          cd fdroid && fdroid update --create-metadata && cd ..
+
+          # 4. Homebrew Formula SHA256 update
+          SHA_X64=$(sha256sum releases/*x86_64-glow.tar.gz | awk '{print $1}')
+          SHA_ARM=$(sha256sum releases/*aarch64-glow.tar.gz | awk '{print $1}')
+          echo "SHA_X64=$SHA_X64 SHA_ARM=$SHA_ARM" > releases/checksums.txt
+      - name: Deploy repositories to GitHub Pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@https://github.com"
+          git add .
+          git commit -m "chore: update signed APT, DNF, F-Droid & Brew packages"
+          git push origin gh-pages
