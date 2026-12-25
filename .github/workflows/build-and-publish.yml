@@ -112,7 +112,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           workspaces: "src"
-            - name: Patch and build macOS
+      - name: Patch and build macOS
         working-directory: src
         run: |
           VERSION=$(grep -m1 '^version =' Cargo.toml | cut -d'"' -f2)
@@ -333,6 +333,7 @@ jobs:
           with open("PortIndex", "w") as out:
               out.write(f"notecraft {v}\n")
               out.write(f"variants {{}} portdir editors/notecraft description {{Clean-room OneNote alternative built in Rust}} homepage https://github.com/AlienTechSoftware/notecraft epoch 0 platforms darwin name notecraft license {{MIT Apache-2}} maintainers Luiscas24 long_description {{Offline-first notebook app packaged by Luiscas24/craft-repo with automatic Wgpu/Glow GPU rendering}} version {v} categories editors\n")
+          '
           gpg --batch --yes --detach-sign --armor PortIndex
           cd ..
 
@@ -343,3 +344,4 @@ jobs:
           git add .
           git commit -m "chore: update signed APT, DNF, MacPorts & F-Droid packages"
           git push origin gh-pages
+
