@@ -217,7 +217,7 @@ jobs:
         with:
           name: android-apk
           path: out/*.apk
-    publish-repos:
+  publish-repos:
     needs: [build-linux, build-macos, build-android]
     runs-on: ubuntu-24.04
     permissions:
