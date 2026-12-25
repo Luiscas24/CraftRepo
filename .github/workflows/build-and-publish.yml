@@ -324,8 +324,7 @@ jobs:
           v = os.environ["VERSION"]
           with open("PortIndex", "w") as out:
               out.write(f"notecraft {v}\n")
-              out.write(f"variants {{}} portdir editors/notecraft description {{Clean-room OneNote alternative built in Rust}} homepage https://github.com/AlienTechSoftware/notecraft epoch 0 platforms darwin name notecraft license {{MIT Apache-2}} maintainers nomaintainer long_description {{Offline-first notebook app}} version {v} categories editors\n")
-          '
+              out.write(f"variants {{}} portdir editors/notecraft description {{Clean-room OneNote alternative built in Rust}} homepage https://github.com/AlienTechSoftware/notecraft epoch 0 platforms darwin name notecraft license {{MIT Apache-2}} maintainers Luiscas24 long_description {{Offline-first notebook app packaged by Luiscas24/craft-repo with automatic Wgpu/Glow GPU rendering}} version {v} categories editors\n")
           gpg --batch --yes --detach-sign --armor PortIndex
           cd ..
 
