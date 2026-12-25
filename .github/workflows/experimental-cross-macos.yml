@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
+      CARGO_PROFILE_RELEASE_STRIP: "true"
     steps:
       - name: Clone upstream NoteCraft
         env:
