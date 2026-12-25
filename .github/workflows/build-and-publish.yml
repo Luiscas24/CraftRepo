@@ -78,6 +78,9 @@ jobs:
           with open("apps/notecraft/src/main.rs", "w") as f:
               f.write(code)
           '
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: "src"
       - name: Build and package DEB & RPM
         working-directory: src
         run: |
@@ -104,6 +107,9 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: "src"
       - name: Clone and patch smart GPU auto-detection
         run: |
           git clone --depth 1 https://github.com/AlienTechSoftware/notecraft.git src
@@ -156,7 +162,10 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/AlienTechSoftware/notecraft.git src
           bash src/android/ci-setup.sh
-            - name: Patch smart GPU auto-detection and build signed APK
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: "src"
+      - name: Patch smart GPU auto-detection and build signed APK
         working-directory: src
         run: |
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "${{ runner.temp }}/release.p12"
