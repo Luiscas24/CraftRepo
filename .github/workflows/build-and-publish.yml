@@ -337,6 +337,58 @@ jobs:
           gpg --batch --yes --detach-sign --armor PortIndex
           cd ..
 
+      - name: Generate Debian-style FTP directory indexes
+        run: |
+          python3 -c '
+          import os, datetime, html
+
+          def fmt_size(b):
+              for u in ["B", "K", "M", "G"]:
+                  if b < 1024.0:
+                      return f"{b:.0f}{u}" if u == "B" else f"{b:.1f}{u}"
+                  b /= 1024.0
+              return f"{b:.1f}T"
+
+          for root, dirs, files in os.walk("."):
+              dirs[:] = sorted([d for d in dirs if not d.startswith(".")])
+              files = sorted([f for f in files if not f.startswith(".") and f != "index.html"])
+              rel = os.path.relpath(root, ".")
+              title = "/" if rel == "." else f"/{rel}/"
+
+              rows = []
+              if rel != ".":
+                  rows.append("<tr><td><a href=\"../\">../</a></td><td>-</td><td>-</td></tr>")
+              for d in dirs:
+                  st = os.stat(os.path.join(root, d))
+                  dt = datetime.datetime.fromtimestamp(st.st_mtime, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M")
+                  rows.append(f"<tr><td><a href=\"{html.escape(d)}/\">{html.escape(d)}/</a></td><td>{dt}</td><td>-</td></tr>")
+              for f in files:
+                  st = os.stat(os.path.join(root, f))
+                  dt = datetime.datetime.fromtimestamp(st.st_mtime, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M")
+                  rows.append(f"<tr><td><a href=\"{html.escape(f)}\">{html.escape(f)}</a></td><td>{dt}</td><td>{fmt_size(st.st_size)}</td></tr>")
+
+              page = f"""<!DOCTYPE html>
+          <html><head><meta charset="utf-8"><title>Index of {html.escape(title)}</title>
+          <style>
+          body {{ font-family: monospace; background: #fff; color: #000; margin: 20px; }}
+          h1 {{ font-size: 1.2em; border-bottom: 1px solid #ccc; padding-bottom: 6px; }}
+          table {{ border-collapse: collapse; width: 100%; max-width: 900px; }}
+          th, td {{ text-align: left; padding: 4px 12px; }}
+          th {{ border-bottom: 1px solid #ccc; }}
+          a {{ text-decoration: none; color: #00e; }}
+          a:hover {{ text-decoration: underline; }}
+          </style></head><body>
+          <h1>Index of {html.escape(title)}</h1>
+          <table><tr><th>Name</th><th>Last modified</th><th>Size</th></tr>
+          {"".join(rows)}
+          </table>
+          <hr><address>craft-repo (GitHub Pages Mirror)</address>
+          </body></html>"""
+
+              with open(os.path.join(root, "index.html"), "w") as out:
+                  out.write(page)
+          '
+
       - name: Deploy repositories to GitHub Pages
         run: |
           git config user.name "github-actions[bot]"
