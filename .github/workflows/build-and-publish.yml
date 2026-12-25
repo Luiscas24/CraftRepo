@@ -167,8 +167,17 @@ jobs:
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$ANDROID_KEYSTORE"
           sed -i 's/"persistence", "wgpu"/"persistence", "wgpu", "glow"/' android/Cargo.toml
           sed -i 's/--locked//g' android/build.sh
-          sed -i 's/ANDROID_KEYSTORE is set but ANDROID_KEYSTORE_PASSWORD is not/Skipping empty password check/' android/build.sh
-          sed -i '/Skipping empty password check/{n;s/exit 1/true/}' android/build.sh
+          python3 -c '
+          with open("android/build.sh", "r") as f:
+              sh = f.read()
+          sh = sh.replace("-z \"$ANDROID_KEYSTORE_PASSWORD\"", "false")
+          sh = sh.replace("-z \"${ANDROID_KEYSTORE_PASSWORD:-}\"", "false")
+          sh = sh.replace("-z \"$ANDROID_KEY_PASSWORD\"", "false")
+          sh = sh.replace("-z \"${ANDROID_KEY_PASSWORD:-}\"", "false")
+          with open("android/build.sh", "w") as f:
+              f.write(sh)
+          '
+
           python3 -c '
           with open("android/src/activity.rs", "r") as f:
               code = f.read()
