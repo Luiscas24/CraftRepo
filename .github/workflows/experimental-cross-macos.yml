@@ -1,0 +1,90 @@
+name: Experimental Cross-Compile macOS from Linux
+
+on:
+  workflow_dispatch:
+
+jobs:
+  cross-build-macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            target: x86_64-apple-darwin
+          - arch: aarch64
+            target: aarch64-apple-darwin
+    runs-on: ubuntu-24.04
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - name: Clone upstream NoteCraft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh repo clone AlienTechSoftware/notecraft src -- --depth 1
+
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: "src"
+          prefix-key: "cross-macos"
+
+      - name: Install Zig, cargo-zigbuild and macOS SDK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pip xz-utils clang llvm
+          pip3 install --break-system-packages ziglang cargo-zigbuild
+
+          mkdir -p /tmp/macos-sdk
+          gh release download 11.3 -R phracker/MacOSX-SDKs -p "MacOSX11.3.sdk.tar.xz" -D /tmp/macos-sdk
+          tar -xJf /tmp/macos-sdk/MacOSX11.3.sdk.tar.xz -C /tmp/macos-sdk
+          echo "SDKROOT=/tmp/macos-sdk/MacOSX11.3.sdk" >> $GITHUB_ENV
+
+      - name: Patch smart GPU auto-detection and cross-compile
+        working-directory: src
+        run: |
+          VERSION=$(grep -m1 '^version =' Cargo.toml | cut -d'"' -f2)
+          sed -i 's/features = \["clipboard"\]/features = ["clipboard", "glow"]/' apps/notecraft/Cargo.toml
+
+          python3 -c '
+          with open("apps/notecraft/src/main.rs", "r") as f:
+              code = f.read()
+
+          detector = """
+          fn select_best_renderer() -> eframe::Renderer {
+            if let Ok(val) = std::env::var("NOTECRAFT_RENDERER") {
+                if val.eq_ignore_ascii_case("glow") { return eframe::Renderer::Glow; }
+                if val.eq_ignore_ascii_case("wgpu") { return eframe::Renderer::Wgpu; }
+            }
+            let instance = eframe::wgpu::Instance::default();
+            let mut fut = std::pin::pin!(instance.request_adapter(&eframe::wgpu::RequestAdapterOptions {
+                power_preference: eframe::wgpu::PowerPreference::LowPower,
+                ..Default::default()
+            }));
+            let waker = std::task::Waker::noop();
+            let mut cx = std::task::Context::from_waker(waker);
+            match fut.as_mut().poll(&mut cx) {
+                std::task::Poll::Ready(Ok(a)) if a.get_info().device_type != eframe::wgpu::DeviceType::Cpu => eframe::Renderer::Wgpu,
+                _ => eframe::Renderer::Glow,
+            }
+          }
+          """
+          code = code.replace(
+              "eframe::NativeOptions { viewport, wgpu_options, ..defaults }",
+              "eframe::NativeOptions { viewport, wgpu_options, renderer: select_best_renderer(), ..defaults }"
+          ) + "\n" + detector
+          with open("apps/notecraft/src/main.rs", "w") as f:
+              f.write(code)
+          '
+
+          rustup target add ${{ matrix.target }}
+          export RUSTFLAGS="-L framework=$SDKROOT/System/Library/Frameworks -F $SDKROOT/System/Library/Frameworks"
+          cargo zigbuild --release -p notecraft --target ${{ matrix.target }}
+
+          mkdir -p ../out
+          tar -czf ../out/notecraft-${VERSION}-macos-${{ matrix.arch }}.tar.gz -C target/${{ matrix.target }}/release notecraft
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: experimental-macos-${{ matrix.arch }}
+          path: out/*.tar.gz
