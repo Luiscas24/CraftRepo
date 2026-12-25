@@ -221,10 +221,7 @@ jobs:
                       return eframe::Renderer::Glow;
                   }
               }
-              let instance = eframe::wgpu::Instance::new(&eframe::wgpu::InstanceDescriptor {
-                  backends: eframe::wgpu::Backends::VULKAN,
-                  ..Default::default()
-              });
+              let instance = eframe::wgpu::Instance::default();
               let mut fut = std::pin::pin!(instance.request_adapter(&eframe::wgpu::RequestAdapterOptions {
                   power_preference: eframe::wgpu::PowerPreference::LowPower,
                   ..Default::default()
