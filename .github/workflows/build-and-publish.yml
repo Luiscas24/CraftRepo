@@ -239,40 +239,61 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y dpkg-dev createrepo-c rpm gnupg openssl python3-pip openjdk-21-jre-headless
           pip3 install --break-system-packages fdroidserver
-      - name: Import GPG key and sign APT / DNF / MacPorts / F-Droid
+      - name: Import GPG key, publish to GitHub Releases & sign APT / DNF / MacPorts / F-Droid
         env:
+          GH_TOKEN: ${{ github.token }}
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           REPO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+          GH_REPO: ${{ github.repository }}
+          GH_SERVER: ${{ github.server_url }}
         run: |
           echo "$GPG_PRIVATE_KEY" | gpg --batch --import
           KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '/^sec:/ {print $5; exit}')
-          mkdir -p apt/pool/main rpm fdroid/repo macports/editors/notecraft releases
+          mkdir -p apt/pool/main rpm fdroid/repo macports/editors/notecraft staging
 
           find artifacts -name "*.deb" -exec cp {} apt/pool/main/ \;
           find artifacts -name "*.rpm" -exec cp {} rpm/ \;
           find artifacts -name "*.apk" -exec cp {} fdroid/repo/ \;
-          find artifacts -name "*.tar.gz" -exec cp {} releases/ \;
+          find artifacts -name "*.tar.gz" -exec cp {} staging/ \;
 
-          # 1. APT signed metadata
-          cd apt && dpkg-scanpackages --multiversion pool/ > Packages && gzip -kf Packages
+          TAR_X64=$(basename $(find staging -name "*x86_64*.tar.gz" | head -n1))
+          TAR_ARM=$(basename $(find staging -name "*aarch64*.tar.gz" | head -n1))
+          VERSION=$(echo "$TAR_X64" | sed -E 's/notecraft-([0-9.]+)-macos-.*/\1/')
+          TAG="notecraft-v${VERSION}"
+          REL_BASE="${GH_SERVER}/${GH_REPO}/releases/download/${TAG}"
+
+          # 1. Firmar RPMs antes de subirlos a GitHub Releases
+          rpm --define "_gpg_name $KEY_ID" --define "_gpg_sign_cmd_extra_args --batch --yes" --addsign rpm/*.rpm
+
+          # 2. Subir todos los binarios pesados al GitHub Release (hasta 2 GB por archivo)
+          mkdir -p upload_bin
+          cp apt/pool/main/*.deb rpm/*.rpm fdroid/repo/*.apk staging/*.tar.gz upload_bin/
+          gh release create "$TAG" upload_bin/* --title "NoteCraft v${VERSION}" --notes "Automated multi-architecture build with Wgpu/Glow auto-detection." --clobber || \
+          gh release upload "$TAG" upload_bin/* --clobber
+
+          # 3. APT signed metadata (apuntando Filename a GitHub Releases)
+          cd apt
+          dpkg-scanpackages --multiversion pool/ > Packages
+          sed -i "s|^Filename: pool/main/|Filename: ${REL_BASE}/|" Packages
+          gzip -kf Packages
           apt-ftparchive release . > Release
           gpg --batch --yes -abs -o Release.gpg Release
           gpg --batch --yes --clearsign -o InRelease Release
           cd ..
 
-          # 2. DNF/YUM signed metadata
-          rpm --define "_gpg_name $KEY_ID" --define "_gpg_sign_cmd_extra_args --batch --yes" --addsign rpm/*.rpm
-          createrepo_c rpm/
+          # 4. DNF/YUM signed metadata (apuntando --baseurl a GitHub Releases)
+          createrepo_c --baseurl "${REL_BASE}" rpm/
           gpg --batch --yes --detach-sign --armor rpm/repodata/repomd.xml
 
-          # 3. F-Droid repo index (firmado con keystore.p12 temporal y luego eliminado)
+          # 5. F-Droid repo index (apuntando archive_url a GitHub Releases)
           echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > fdroid/keystore.p12
-          REPO_URL="$REPO_URL" python3 -c '
+          REPO_URL="$REPO_URL" REL_BASE="$REL_BASE" python3 -c '
           import os
           cfg = f"""repo_url: "{os.environ["REPO_URL"]}/fdroid/repo"
           repo_name: "CraftRepo F-Droid"
           repo_description: "Signed Craft apps repository"
+          archive_url: "{os.environ["REL_BASE"]}"
           keystore: keystore.p12
           repo_keyalias: craftrepo
           keystorepass: ""
@@ -282,27 +303,23 @@ jobs:
               f.write("\n".join(line.lstrip() for line in cfg.splitlines()))
           '
           cd fdroid && fdroid update --create-metadata && rm -f keystore.p12 && cd ..
+          # 6. MacPorts Portfile & PortIndex (apuntando master_sites a GitHub Releases)
+          RMD_X64=$(openssl dgst -rmd160 "staging/$TAR_X64" | awk '{print $2}')
+          SHA_X64=$(sha256sum "staging/$TAR_X64" | awk '{print $1}')
+          SIZE_X64=$(stat -c%s "staging/$TAR_X64")
 
-          # 4. MacPorts Portfile & PortIndex (Intel x86_64 + Apple Silicon arm64)
-          TAR_X64=$(basename $(find releases -name "*x86_64*.tar.gz" | head -n1))
-          TAR_ARM=$(basename $(find releases -name "*aarch64*.tar.gz" | head -n1))
-          VERSION=$(echo "$TAR_X64" | sed -E 's/notecraft-([0-9.]+)-macos-.*/\1/')
+          RMD_ARM=$(openssl dgst -rmd160 "staging/$TAR_ARM" | awk '{print $2}')
+          SHA_ARM=$(sha256sum "staging/$TAR_ARM" | awk '{print $1}')
+          SIZE_ARM=$(stat -c%s "staging/$TAR_ARM")
 
-          RMD_X64=$(openssl dgst -rmd160 "releases/$TAR_X64" | awk '{print $2}')
-          SHA_X64=$(sha256sum "releases/$TAR_X64" | awk '{print $1}')
-          SIZE_X64=$(stat -c%s "releases/$TAR_X64")
-
-          RMD_ARM=$(openssl dgst -rmd160 "releases/$TAR_ARM" | awk '{print $2}')
-          SHA_ARM=$(sha256sum "releases/$TAR_ARM" | awk '{print $1}')
-          SIZE_ARM=$(stat -c%s "releases/$TAR_ARM")
-
-          VERSION="$VERSION" REPO_URL="$REPO_URL" \
+          VERSION="$VERSION" REL_BASE="$REL_BASE" GH_SERVER="$GH_SERVER" \
           RMD_X64="$RMD_X64" SHA_X64="$SHA_X64" SIZE_X64="$SIZE_X64" \
           RMD_ARM="$RMD_ARM" SHA_ARM="$SHA_ARM" SIZE_ARM="$SIZE_ARM" \
           python3 -c '
           import os
           v = os.environ["VERSION"]
-          repo = os.environ["REPO_URL"]
+          rel = os.environ["REL_BASE"]
+          gh = os.environ["GH_SERVER"]
           d = "$"
           portfile = f"""# -*- coding: utf-8; mode: tcl; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*-
 
@@ -318,9 +335,9 @@ jobs:
 
           description         Clean-room OneNote alternative built in Rust
           long_description    Offline-first notebook and note-taking application packaged by Luiscas24/craft-repo with automatic Wgpu/Glow rendering for legacy and modern Macs.
-          homepage            https://github.com
+          homepage            {gh}/AlienTechSoftware/notecraft
 
-          master_sites        {repo}/releases/
+          master_sites        {rel}/
 
           if {{{d}{{configure.build_arch}} eq "arm64"}} {{
               distname        notecraft-{d}{{version}}-macos-aarch64
@@ -347,21 +364,23 @@ jobs:
           '
 
           cd macports
-          VERSION="$VERSION" python3 -c '
+          VERSION="$VERSION" GH_SERVER="$GH_SERVER" python3 -c '
           import os
           v = os.environ["VERSION"]
+          gh = os.environ["GH_SERVER"]
           with open("PortIndex", "w") as out:
               out.write(f"notecraft {v}\n")
-              out.write(f"variants {{}} portdir editors/notecraft description {{Clean-room OneNote alternative built in Rust}} homepage https://github.com epoch 0 platforms darwin name notecraft license {{MIT Apache-2}} maintainers Luiscas24 long_description {{Offline-first notebook app packaged by Luiscas24/craft-repo with automatic Wgpu/Glow GPU rendering}} version {v} categories editors\n")
+              out.write(f"variants {{}} portdir editors/notecraft description {{Clean-room OneNote alternative built in Rust}} homepage {gh}/AlienTechSoftware/notecraft epoch 0 platforms darwin name notecraft license {{MIT Apache-2}} maintainers Luiscas24 long_description {{Offline-first notebook app packaged by Luiscas24/craft-repo with automatic Wgpu/Glow GPU rendering}} version {v} categories editors\n")
           '
           gpg --batch --yes --detach-sign --armor PortIndex
           cd ..
-          rm -rf artifacts
 
-      - name: Generate Debian-style FTP directory indexes
-        run: |
-          python3 -c '
+          # 7. Generar índices estilo Debian FTP enlazando los binarios a GitHub Releases y limpiar binarios pesados de Git
+          REL_BASE="$REL_BASE" python3 -c '
           import os, datetime, html
+
+          rel_base = os.environ["REL_BASE"]
+          bin_exts = (".deb", ".rpm", ".apk", ".tar.gz")
 
           def fmt_size(b):
               for u in ["B", "K", "M", "G"]:
@@ -370,8 +389,12 @@ jobs:
                   b /= 1024.0
               return f"{b:.1f}T"
 
+          os.makedirs("releases", exist_ok=True)
+          for f in os.listdir("staging"):
+              os.link(os.path.join("staging", f), os.path.join("releases", f))
+
           for root, dirs, files in os.walk("."):
-              dirs[:] = sorted([d for d in dirs if not d.startswith(".")])
+              dirs[:] = sorted([d for d in dirs if not d.startswith(".") and d not in ("artifacts", "staging", "upload_bin")])
               files = sorted([f for f in files if not f.startswith(".") and f != "index.html"])
               rel = os.path.relpath(root, ".")
               title = "/" if rel == "." else f"/{rel}/"
@@ -384,9 +407,11 @@ jobs:
                   dt = datetime.datetime.fromtimestamp(st.st_mtime, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M")
                   rows.append(f"<tr><td><a href=\"{html.escape(d)}/\">{html.escape(d)}/</a></td><td>{dt}</td><td>-</td></tr>")
               for f in files:
-                  st = os.stat(os.path.join(root, f))
+                  full = os.path.join(root, f)
+                  st = os.stat(full)
                   dt = datetime.datetime.fromtimestamp(st.st_mtime, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M")
-                  rows.append(f"<tr><td><a href=\"{html.escape(f)}\">{html.escape(f)}</a></td><td>{dt}</td><td>{fmt_size(st.st_size)}</td></tr>")
+                  href = f"{rel_base}/{html.escape(f)}" if f.endswith(bin_exts) else html.escape(f)
+                  rows.append(f"<tr><td><a href=\"{href}\">{html.escape(f)}</a></td><td>{dt}</td><td>{fmt_size(st.st_size)}</td></tr>")
 
               page = f"""<!DOCTYPE html>
           <html><head><meta charset="utf-8"><title>Index of {html.escape(title)}</title>
@@ -410,10 +435,13 @@ jobs:
                   out.write(page)
           '
 
+          find . -type f \( -name "*.deb" -o -name "*.rpm" -o -name "*.apk" -o -name "*.tar.gz" \) -delete
+          rm -rf artifacts staging upload_bin
+
       - name: Deploy repositories to GitHub Pages
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@https://github.com"
           git add .
-          git commit -m "chore: update signed APT, DNF, MacPorts & F-Droid packages"
+          git commit -m "chore: update signed APT, DNF, MacPorts & F-Droid metadata"
           git push origin gh-pages
