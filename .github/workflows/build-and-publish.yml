@@ -2,8 +2,9 @@ name: Build and Publish NoteCraft (APT / DNF / MacPorts / F-Droid)
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '0 6 * * 1'
+
+jobs:
+  ...
 
 jobs:
   build-linux:
