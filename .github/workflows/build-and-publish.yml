@@ -177,13 +177,14 @@ jobs:
       - name: Patch smart GPU auto-detection and build signed APK
         working-directory: src
         env:
-          ANDROID_KEYSTORE: ${{ runner.temp }}/release.jks
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE: ${{ runner.temp }}/release.p12
+          ANDROID_KEYSTORE_PASSWORD: ""
+          ANDROID_KEY_ALIAS: craftrepo
+          ANDROID_KEY_PASSWORD: ""
         run: |
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$ANDROID_KEYSTORE"
           sed -i 's/"persistence", "wgpu"/"persistence", "wgpu", "glow"/' android/Cargo.toml
+          sed -i 's/--locked//g' android/build.sh
           python3 -c '
           with open("android/src/activity.rs", "r") as f:
               code = f.read()
