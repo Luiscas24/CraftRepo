@@ -237,6 +237,7 @@ jobs:
       - name: Import GPG key and sign APT / DNF / MacPorts / F-Droid
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           REPO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
         run: |
           echo "$GPG_PRIVATE_KEY" | gpg --batch --import
@@ -260,12 +261,26 @@ jobs:
           createrepo_c rpm/
           gpg --batch --yes --detach-sign --armor rpm/repodata/repomd.xml
 
-          # 3. F-Droid repo index
-          cd fdroid && fdroid update --create-metadata && cd ..
+          # 3. F-Droid repo index (firmado con keystore.p12 temporal y luego eliminado)
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > fdroid/keystore.p12
+          REPO_URL="$REPO_URL" python3 -c '
+          import os
+          cfg = f"""repo_url: "{os.environ["REPO_URL"]}/fdroid/repo"
+          repo_name: "CraftRepo F-Droid"
+          repo_description: "Signed Craft apps repository"
+          keystore: keystore.p12
+          repo_keyalias: craftrepo
+          keystorepass: ""
+          keypass: ""
+          """
+          with open("fdroid/config.yml", "w") as f:
+              f.write("\n".join(line.lstrip() for line in cfg.splitlines()))
+          '
+          cd fdroid && fdroid update --create-metadata && rm -f keystore.p12 && cd ..
 
           # 4. MacPorts Portfile & PortIndex (Intel x86_64 + Apple Silicon arm64)
-          TAR_X64=$(basename $(ls releases/*x86_64.tar.gz | head -n1))
-          TAR_ARM=$(basename $(ls releases/*aarch64.tar.gz | head -n1))
+          TAR_X64=$(basename $(find releases -name "*x86_64*.tar.gz" | head -n1))
+          TAR_ARM=$(basename $(find releases -name "*aarch64*.tar.gz" | head -n1))
           VERSION=$(echo "$TAR_X64" | sed -E 's/notecraft-([0-9.]+)-macos-.*/\1/')
 
           RMD_X64=$(openssl dgst -rmd160 "releases/$TAR_X64" | awk '{print $2}')
@@ -298,7 +313,7 @@ jobs:
 
           description         Clean-room OneNote alternative built in Rust
           long_description    Offline-first notebook and note-taking application packaged by Luiscas24/craft-repo with automatic Wgpu/Glow rendering for legacy and modern Macs.
-          homepage            https://github.com/AlienTechSoftware/notecraft
+          homepage            https://github.com
 
           master_sites        {repo}/releases/
 
@@ -332,7 +347,7 @@ jobs:
           v = os.environ["VERSION"]
           with open("PortIndex", "w") as out:
               out.write(f"notecraft {v}\n")
-              out.write(f"variants {{}} portdir editors/notecraft description {{Clean-room OneNote alternative built in Rust}} homepage https://github.com/AlienTechSoftware/notecraft epoch 0 platforms darwin name notecraft license {{MIT Apache-2}} maintainers Luiscas24 long_description {{Offline-first notebook app packaged by Luiscas24/craft-repo with automatic Wgpu/Glow GPU rendering}} version {v} categories editors\n")
+              out.write(f"variants {{}} portdir editors/notecraft description {{Clean-room OneNote alternative built in Rust}} homepage https://github.com epoch 0 platforms darwin name notecraft license {{MIT Apache-2}} maintainers Luiscas24 long_description {{Offline-first notebook app packaged by Luiscas24/craft-repo with automatic Wgpu/Glow GPU rendering}} version {v} categories editors\n")
           '
           gpg --batch --yes --detach-sign --armor PortIndex
           cd ..
