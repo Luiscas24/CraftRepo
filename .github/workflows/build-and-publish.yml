@@ -100,47 +100,75 @@ jobs:
       matrix:
         include:
           - arch: x86_64
-            runner: macos-15-intel
             target: x86_64-apple-darwin
           - arch: aarch64
-            runner: macos-15-intel
             target: aarch64-apple-darwin
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-24.04
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
       CARGO_PROFILE_RELEASE_STRIP: "true"
     steps:
       - name: Clone upstream NoteCraft
-        run: git clone --depth 1 https://github.com/AlienTechSoftware/notecraft.git src
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh repo clone AlienTechSoftware/notecraft src -- --depth 1
+
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           workspaces: "src"
-      - name: Patch and build macOS
+          prefix-key: "cross-macos"
+
+      - name: Install Zig, cargo-zigbuild and macOS SDK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pip xz-utils clang llvm
+          pip3 install --break-system-packages ziglang cargo-zigbuild
+          mkdir -p /tmp/macos-sdk
+          gh release download 11.3 -R phracker/MacOSX-SDKs -p "MacOSX11.3.sdk.tar.xz" -D /tmp/macos-sdk
+          tar -xJf /tmp/macos-sdk/MacOSX11.3.sdk.tar.xz -C /tmp/macos-sdk
+          echo "SDKROOT=/tmp/macos-sdk/MacOSX11.3.sdk" >> $GITHUB_ENV
+
+      - name: Patch smart GPU auto-detection and cross-compile
         working-directory: src
         run: |
           VERSION=$(grep -m1 '^version =' Cargo.toml | cut -d'"' -f2)
-          sed -i '' 's/features = \["clipboard"\]/features = ["clipboard", "glow"]/' apps/notecraft/Cargo.toml
+          sed -i 's/features = \["clipboard"\]/features = ["clipboard", "glow"]/' apps/notecraft/Cargo.toml
+
           python3 -c '
           with open("apps/notecraft/src/main.rs", "r") as f:
               code = f.read()
 
           detector = """
           fn select_best_renderer() -> eframe::Renderer {
-            if let Ok(val) = std::env::var("NOTECRAFT_RENDERER") {
-                if val.eq_ignore_ascii_case("glow") { return eframe::Renderer::Glow; }
-                if val.eq_ignore_ascii_case("wgpu") { return eframe::Renderer::Wgpu; }
-            }
-            let instance = eframe::wgpu::Instance::default();
-            let mut fut = std::pin::pin!(instance.request_adapter(&eframe::wgpu::RequestAdapterOptions {
-                power_preference: eframe::wgpu::PowerPreference::LowPower,
-                ..Default::default()
-            }));
-            let waker = std::task::Waker::noop();
-            let mut cx = std::task::Context::from_waker(waker);
-            match fut.as_mut().poll(&mut cx) {
-                std::task::Poll::Ready(Ok(a)) if a.get_info().device_type != eframe::wgpu::DeviceType::Cpu => eframe::Renderer::Wgpu,
-                _ => eframe::Renderer::Glow,
-            }
+              if let Ok(val) = std::env::var("NOTECRAFT_RENDERER") {
+                  if val.eq_ignore_ascii_case("glow") { return eframe::Renderer::Glow; }
+                  if val.eq_ignore_ascii_case("wgpu") { return eframe::Renderer::Wgpu; }
+              }
+              let instance = eframe::wgpu::Instance::default();
+              let mut fut = std::pin::pin!(instance.request_adapter(&eframe::wgpu::RequestAdapterOptions {
+                  power_preference: eframe::wgpu::PowerPreference::LowPower,
+                  ..Default::default()
+              }));
+              let waker = std::task::Waker::noop();
+              let mut cx = std::task::Context::from_waker(waker);
+              match fut.as_mut().poll(&mut cx) {
+                  std::task::Poll::Ready(Ok(a)) => {
+                      let info = a.get_info();
+                      let name = info.name.to_lowercase();
+                      if info.device_type == eframe::wgpu::DeviceType::Cpu
+                          || name.contains("hd graphics 4000")
+                          || name.contains("hd graphics 3000")
+                          || name.contains("llvmpipe")
+                      {
+                          eframe::Renderer::Glow
+                      } else {
+                          eframe::Renderer::Wgpu
+                      }
+                  }
+                  _ => eframe::Renderer::Glow,
+              }
           }
           """
           code = code.replace(
@@ -150,14 +178,18 @@ jobs:
           with open("apps/notecraft/src/main.rs", "w") as f:
               f.write(code)
           '
+
           rustup target add ${{ matrix.target }}
-          cargo build --release -p notecraft --target ${{ matrix.target }}
+          cargo zigbuild --release -p notecraft --target ${{ matrix.target }}
+
           mkdir -p ../out
           tar -czf ../out/notecraft-${VERSION}-macos-${{ matrix.arch }}.tar.gz -C target/${{ matrix.target }}/release notecraft
+
       - uses: actions/upload-artifact@v7
         with:
           name: macos-${{ matrix.arch }}
           path: out/*.tar.gz
+
   build-android:
     runs-on: ubuntu-24.04
     env:
@@ -183,32 +215,38 @@ jobs:
 
           detector = """
           fn select_android_renderer() -> eframe::Renderer {
-            unsafe extern "C" {
-                fn __system_property_get(name: *const std::ffi::c_char, value: *mut std::ffi::c_char) -> std::ffi::c_int;
-            }
-            let read_prop = |key: &str| -> String {
-                let Ok(c_key) = std::ffi::CString::new(key) else { return String::new() };
-                let mut buf = [0u8; 128];
-                let len = unsafe { __system_property_get(c_key.as_ptr(), buf.as_mut_ptr().cast()) };
-                if len > 0 {
-                    String::from_utf8_lossy(&buf[..len as usize]).to_lowercase()
-                } else {
-                    String::new()
-                }
-            };
-
-            let egl = read_prop("ro.hardware.egl");
-            let platform = read_prop("ro.board.platform");
-            let hardware = read_prop("ro.hardware");
-            let vulkan = read_prop("ro.hardware.vulkan");
-
-            if egl.contains("powervr") || egl.contains("rogue") || egl.contains("mali-4")
-                || platform.starts_with("mt676") || platform.starts_with("mt65")
-                || hardware.contains("mt676") || vulkan.is_empty()
-            {
-                return eframe::Renderer::Glow;
-            }
-            eframe::Renderer::Wgpu
+              if let Ok(cpuinfo) = std::fs::read_to_string("/proc/cpuinfo") {
+                  let lower = cpuinfo.to_lowercase();
+                  if lower.contains("mt6765") || lower.contains("mt6762") || lower.contains("mt6580") || lower.contains("helio p22") {
+                      return eframe::Renderer::Glow;
+                  }
+              }
+              let instance = eframe::wgpu::Instance::new(&eframe::wgpu::InstanceDescriptor {
+                  backends: eframe::wgpu::Backends::VULKAN,
+                  ..Default::default()
+              });
+              let mut fut = std::pin::pin!(instance.request_adapter(&eframe::wgpu::RequestAdapterOptions {
+                  power_preference: eframe::wgpu::PowerPreference::LowPower,
+                  ..Default::default()
+              }));
+              let waker = std::task::Waker::noop();
+              let mut cx = std::task::Context::from_waker(waker);
+              match fut.as_mut().poll(&mut cx) {
+                  std::task::Poll::Ready(Ok(a)) => {
+                      let info = a.get_info();
+                      let name = info.name.to_lowercase();
+                      if info.device_type == eframe::wgpu::DeviceType::Cpu
+                          || name.contains("powervr")
+                          || name.contains("rogue")
+                          || name.contains("mali-4")
+                      {
+                          eframe::Renderer::Glow
+                      } else {
+                          eframe::Renderer::Wgpu
+                      }
+                  }
+                  _ => eframe::Renderer::Glow,
+              }
           }
           """
           code = code.replace(
