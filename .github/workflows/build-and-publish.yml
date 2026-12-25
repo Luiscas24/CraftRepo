@@ -263,6 +263,7 @@ jobs:
           import os
           v = os.environ["VERSION"]
           repo = os.environ["REPO_URL"]
+          d = "$"
           portfile = f"""# -*- coding: utf-8; mode: tcl; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*-
 
           PortSystem          1.0
@@ -281,13 +282,13 @@ jobs:
 
           master_sites        {repo}/releases/
 
-          if {{${{configure.build_arch}} eq "arm64"}} {{
-              distname        notecraft-${{version}}-macos-aarch64
+          if {{{d}{{configure.build_arch}} eq "arm64"}} {{
+              distname        notecraft-{d}{{version}}-macos-aarch64
               checksums       rmd160  {os.environ["RMD_ARM"]} \\
                               sha256  {os.environ["SHA_ARM"]} \\
                               size    {os.environ["SIZE_ARM"]}
           }} else {{
-              distname        notecraft-${{version}}-macos-x86_64
+              distname        notecraft-{d}{{version}}-macos-x86_64
               checksums       rmd160  {os.environ["RMD_X64"]} \\
                               sha256  {os.environ["SHA_X64"]} \\
                               size    {os.environ["SIZE_X64"]}
@@ -298,7 +299,7 @@ jobs:
           build               {{}}
 
           destroot {{
-              xinstall -m 0755 ${{worksrcpath}}/notecraft ${{destroot}}${{prefix}}/bin/notecraft
+              xinstall -m 0755 {d}{{worksrcpath}}/notecraft {d}{{destroot}}{d}{{prefix}}/bin/notecraft
           }}
           """
           with open("macports/editors/notecraft/Portfile", "w") as f:
