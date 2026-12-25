@@ -85,10 +85,10 @@ jobs:
           cargo build --release -p notecraft --target ${{ matrix.target }}
           cargo deb -p notecraft --no-build --target ${{ matrix.target }} -o ../out/notecraft_${{ env.VERSION }}_${{ matrix.arch }}.deb
           fpm -s deb -t rpm -p ../out/notecraft-${{ env.VERSION }}-1.${{ matrix.arch }}.rpm ../out/notecraft_${{ env.VERSION }}_${{ matrix.arch }}.deb
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-${{ matrix.arch }}
           path: out/*
-
   build-macos:
     strategy:
       fail-fast: false
