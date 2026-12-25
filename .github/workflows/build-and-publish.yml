@@ -229,11 +229,11 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
-          merge-multiple: true
       - name: Install repo & signing tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y dpkg-dev createrepo-c rpm fdroidserver gnupg openssl
+          sudo apt-get install -y dpkg-dev createrepo-c rpm gnupg openssl python3-pip openjdk-21-jre-headless
+          pip3 install --break-system-packages fdroidserver
       - name: Import GPG key and sign APT / DNF / MacPorts / F-Droid
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
@@ -242,10 +242,11 @@ jobs:
           echo "$GPG_PRIVATE_KEY" | gpg --batch --import
           KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '/^sec:/ {print $5; exit}')
           mkdir -p apt/pool/main rpm fdroid/repo macports/editors/notecraft releases
-          cp artifacts/*.deb apt/pool/main/
-          cp artifacts/*.rpm rpm/
-          cp artifacts/*.apk fdroid/repo/
-          cp artifacts/*.tar.gz releases/
+
+          find artifacts -name "*.deb" -exec cp {} apt/pool/main/ \;
+          find artifacts -name "*.rpm" -exec cp {} rpm/ \;
+          find artifacts -name "*.apk" -exec cp {} fdroid/repo/ \;
+          find artifacts -name "*.tar.gz" -exec cp {} releases/ \;
 
           # 1. APT signed metadata
           cd apt && dpkg-scanpackages --multiversion pool/ > Packages && gzip -kf Packages
@@ -293,11 +294,11 @@ jobs:
           platforms           darwin
           supported_archs     x86_64 arm64
           license             {{MIT Apache-2}}
-          maintainers         nomaintainer
+          maintainers         Luiscas24
 
           description         Clean-room OneNote alternative built in Rust
-          long_description    Offline-first notebook and note-taking application with automatic Wgpu/Glow rendering for legacy and modern Macs.
-          homepage            https://github.com
+          long_description    Offline-first notebook and note-taking application packaged by Luiscas24/craft-repo with automatic Wgpu/Glow rendering for legacy and modern Macs.
+          homepage            https://github.com/AlienTechSoftware/notecraft
 
           master_sites        {repo}/releases/
 
@@ -325,7 +326,6 @@ jobs:
               f.write("\n".join(line[10:] if line.startswith("          ") else line for line in portfile.splitlines()))
           '
 
-          # Generar PortIndex y firmarlo con GPG
           cd macports
           VERSION="$VERSION" python3 -c '
           import os
@@ -336,6 +336,7 @@ jobs:
           '
           gpg --batch --yes --detach-sign --armor PortIndex
           cd ..
+          rm -rf artifacts
 
       - name: Generate Debian-style FTP directory indexes
         run: |
@@ -396,4 +397,3 @@ jobs:
           git add .
           git commit -m "chore: update signed APT, DNF, MacPorts & F-Droid packages"
           git push origin gh-pages
-
