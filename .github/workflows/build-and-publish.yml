@@ -107,13 +107,14 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
+      - name: Clone upstream NoteCraft
+        run: git clone --depth 1 https://github.com/AlienTechSoftware/notecraft.git src
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           workspaces: "src"
-      - name: Clone and patch smart GPU auto-detection
+            - name: Patch and build macOS
+        working-directory: src
         run: |
-          git clone --depth 1 https://github.com/AlienTechSoftware/notecraft.git src
-          cd src
           VERSION=$(grep -m1 '^version =' Cargo.toml | cut -d'"' -f2)
           sed -i '' 's/features = \["clipboard"\]/features = ["clipboard", "glow"]/' apps/notecraft/Cargo.toml
           python3 -c '
@@ -150,11 +151,10 @@ jobs:
           cargo build --release -p notecraft --target ${{ matrix.target }}
           mkdir -p ../out
           tar -czf ../out/notecraft-${VERSION}-macos-${{ matrix.arch }}.tar.gz -C target/${{ matrix.target }}/release notecraft
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos-${{ matrix.arch }}
           path: out/*.tar.gz
-
   build-android:
     runs-on: ubuntu-24.04
     steps:
@@ -213,7 +213,7 @@ jobs:
             --out "../out/notecraft-android-arm64.apk" \
             "$RAW_APK"
           "$APKSIGNER" verify --verbose "../out/notecraft-android-arm64.apk"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: android-apk
           path: out/*.apk
