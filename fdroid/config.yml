@@ -1,0 +1,10 @@
+repo_url: "https://<tu-usuario>.github.io/CraftRepo/fdroid/repo"
+repo_name: "CraftRepo F-Droid"
+repo_icon: "icon.png"
+repo_description: >-
+  Repositorio F-Droid autohospedado con compilaciones de NoteCraft (OpenGL/GLES Glow)
+  para dispositivos Android ARM64.
+
+archive_older: 2
+keystore: "/tmp/release.jks"
+repo_keyalias: "notecraft"
