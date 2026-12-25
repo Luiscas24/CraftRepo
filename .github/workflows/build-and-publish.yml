@@ -4,9 +4,6 @@ on:
   workflow_dispatch:
 
 jobs:
-  ...
-
-jobs:
   build-linux:
     strategy:
       matrix:
