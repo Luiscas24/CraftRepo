@@ -269,7 +269,7 @@ jobs:
           # 2. Subir todos los binarios pesados al GitHub Release (hasta 2 GB por archivo)
           mkdir -p upload_bin
           cp apt/pool/main/*.deb rpm/*.rpm fdroid/repo/*.apk staging/*.tar.gz upload_bin/
-          gh release create "$TAG" upload_bin/* --title "NoteCraft v${VERSION}" --notes "Automated multi-architecture build with Wgpu/Glow auto-detection." --clobber || \
+          gh release create "$TAG" upload_bin/* --title "NoteCraft v${VERSION}" --notes "Automated multi-architecture build with Wgpu/Glow auto-detection." || \
           gh release upload "$TAG" upload_bin/* --clobber
 
           # 3. APT signed metadata (apuntando Filename a GitHub Releases)

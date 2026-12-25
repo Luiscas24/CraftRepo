@@ -79,7 +79,6 @@ jobs:
           '
 
           rustup target add ${{ matrix.target }}
-          export RUSTFLAGS="-L framework=$SDKROOT/System/Library/Frameworks -F $SDKROOT/System/Library/Frameworks"
           cargo zigbuild --release -p notecraft --target ${{ matrix.target }}
 
           mkdir -p ../out
