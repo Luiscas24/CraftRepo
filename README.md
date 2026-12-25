@@ -1,6 +1,6 @@
-CraftRepo
+Craft-repo
 
-CraftRepo es un repositorio automatizado de distribución de paquetes multiplataforma para NoteCraft (y futuras aplicaciones del ecosistema abierto Craft).
+Craft-repo es un repositorio automatizado de distribución de paquetes multiplataforma para NoteCraft (y futuras aplicaciones del ecosistema abierto Craft).
 El objetivo de este proyecto es ofrecer paquetes listos para instalar y firmados criptográficamente para APT (.deb), DNF/YUM (.rpm), Homebrew (macOS) y F-Droid (Android), cerrando la brecha entre las compilaciones oficiales del proyecto y los gestores de paquetes nativos de cada sistema.
 
 ¿Por qué existe este repositorio?
