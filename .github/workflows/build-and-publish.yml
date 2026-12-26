@@ -290,9 +290,14 @@ jobs:
           path: artifacts
       - name: Install repo & signing tools
         run: |
+          set -eo pipefail
           sudo apt-get update
-          sudo apt-get install -y dpkg-dev createrepo-c rpm gnupg openssl python3-pip openjdk-21-jre-headless
+          sudo apt-get install -y dpkg-dev createrepo-c rpm gnupg openssl python3-pip openjdk-21-jre-headless jq
           pip3 install --break-system-packages fdroidserver
+          GL_API="https://gitlab.com"
+          GL_CLI_REL="/api/v4/projects/gitlab-org%2Fcli/releases/permalink/latest"
+          URL=$(curl -fsSL "${GL_API}${GL_CLI_REL}" | jq -r '.assets.links[] | select(.name | endswith("_linux_amd64.deb")) | .direct_asset_url')
+          curl -fsSL "$URL" -o /tmp/glab.deb && sudo dpkg -i /tmp/glab.deb && rm -f /tmp/glab.deb
       - name: Import GPG key, publish to GitHub Releases & sign APT / DNF / MacPorts / F-Droid
         env:
           GH_TOKEN: ${{ github.token }}
@@ -356,23 +361,18 @@ jobs:
           with open("fdroid/config.yml", "w") as f:
               f.write("\n".join(line.lstrip() for line in cfg.splitlines()))
           '
-          mkdir -p /tmp/gitlab-fdroid
-          cp fdroid/repo/*.apk /tmp/gitlab-fdroid/
-          git -C /tmp/gitlab-fdroid init -q --object-format=sha256
-          git -C /tmp/gitlab-fdroid checkout -q --orphan main
-          git -C /tmp/gitlab-fdroid config user.name "github-actions[bot]"
-          git -C /tmp/gitlab-fdroid config user.email "github-actions[bot]@github.com"
-          git -C /tmp/gitlab-fdroid add .
-          git -C /tmp/gitlab-fdroid commit -q -m "chore: update F-Droid APK binary"
-          git -C /tmp/gitlab-fdroid push -f "https://oauth2:${GITLAB_TOKEN}@gitlab.com/Luiscas24/craft-repo.git" main
-          rm -rf /tmp/gitlab-fdroid
+          glab auth login --hostname gitlab.com --token "$GITLAB_TOKEN"
+          glab package upload notecraft "${VERSION}" fdroid/repo/notecraft-android-arm64.apk --repo Luiscas24/craft-repo
 
           cd fdroid
           fdroid update --create-metadata
-          python3 -c '
-          import os, json, zipfile, subprocess, glob
+          VERSION="$VERSION" python3 -c '
+          import os, json, zipfile, subprocess, hashlib
 
-          release_url = "https://gitlab.com/Luiscas24/craft-repo/-/raw/main"
+          v = os.environ["VERSION"]
+          host = "https://gitlab.com"
+          path = f"/api/v4/projects/Luiscas24%2Fcraft-repo/packages/generic/notecraft/{v}"
+          release_url = f"{host}{path}"
 
           # Actualizar index-v1.json dentro de repo/index-v1.jar
           with zipfile.ZipFile("repo/index-v1.jar", "r") as zin:
@@ -386,7 +386,6 @@ jobs:
 
           # Actualizar repo/index-v2.json y recalcular sha256/size en repo/entry.jar
           if os.path.exists("repo/index-v2.json"):
-              import hashlib
               v2 = json.load(open("repo/index-v2.json"))
               v2["repo"]["address"] = release_url
               v2["repo"].pop("mirrors", None)
