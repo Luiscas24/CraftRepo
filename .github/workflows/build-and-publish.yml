@@ -298,6 +298,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
           REPO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
           GH_REPO: ${{ github.repository }}
           GH_SERVER: ${{ github.server_url }}
@@ -357,12 +358,23 @@ jobs:
           with open("fdroid/config.yml", "w") as f:
               f.write("\n".join(line.lstrip() for line in cfg.splitlines()))
           '
+          mkdir -p /tmp/gitlab-fdroid
+          cp fdroid/repo/*.apk /tmp/gitlab-fdroid/
+          git -C /tmp/gitlab-fdroid init -q
+          git -C /tmp/gitlab-fdroid checkout -q --orphan main
+          git -C /tmp/gitlab-fdroid config user.name "github-actions[bot]"
+          git -C /tmp/gitlab-fdroid config user.email "github-actions[bot]@https://github.com"
+          git -C /tmp/gitlab-fdroid add .
+          git -C /tmp/gitlab-fdroid commit -q -m "chore: update F-Droid APK binary"
+          git -C /tmp/gitlab-fdroid push -f "https://oauth2:${GITLAB_TOKEN}@https://gitlab.com" main
+          rm -rf /tmp/gitlab-fdroid
+
           cd fdroid
           fdroid update --create-metadata
-          GH_SERVER="$GH_SERVER" GH_REPO="$GH_REPO" python3 -c '
+          python3 -c '
           import os, json, zipfile, subprocess, glob
 
-          release_url = f"{os.environ["GH_SERVER"]}/{os.environ["GH_REPO"]}/releases/download/fdroid"
+          release_url = "https://gitlab.com"
 
           # Actualizar index-v1.json dentro de repo/index-v1.jar
           with zipfile.ZipFile("repo/index-v1.jar", "r") as zin:
