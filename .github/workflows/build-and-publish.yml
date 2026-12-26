@@ -544,7 +544,7 @@ jobs:
       - name: Deploy repositories to GitHub Pages
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@https://github.com"
+          git config user.email "github-actions[bot]@github.com"
           git add .
           git commit -m "chore: update signed APT, DNF, MacPorts & F-Droid metadata"
           git push origin gh-pages
