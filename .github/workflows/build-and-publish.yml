@@ -358,7 +358,6 @@ jobs:
           '
           mkdir -p /tmp/gitlab-fdroid
           cp fdroid/repo/*.apk /tmp/gitlab-fdroid/
-          git -C /tmp/gitlab-fdroid init -q
           git -C /tmp/gitlab-fdroid init -q --object-format=sha256
           git -C /tmp/gitlab-fdroid checkout -q --orphan main
           git -C /tmp/gitlab-fdroid config user.name "github-actions[bot]"
