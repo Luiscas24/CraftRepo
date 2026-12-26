@@ -1,28 +1,13 @@
 Package: notecraft
-Version: 0.0.43-1
-Architecture: amd64
+Version: 0.0.44
+Architecture: all
 Maintainer: Luiscas24 <Luiscas24@https://github.com>
-Installed-Size: 124195
-Depends: libc6 (>= 2.39)
-Filename: https://github.com/Luiscas24/craft-repo/releases/download/notecraft-v0.0.43/notecraft_0.0.43_amd64.deb
-Size: 48738880
-MD5sum: c99478187c7613981dc238ba4e88fc55
-SHA1: 835a6cd24114ace83b1e2c34b245cb5b51e3a971
-SHA256: ece55890a8e214bdb567be9e8de36e886018ac78c0a8fb4e4046534bd7b60f01
-Priority: optional
-Description: NoteCraft desktop app
-
-Package: notecraft
-Version: 0.0.43-1
-Architecture: arm64
-Maintainer: Luiscas24 <Luiscas24@https://github.com>
-Installed-Size: 114594
-Depends: libc6 (>= 2.39)
-Filename: https://github.com/Luiscas24/craft-repo/releases/download/notecraft-v0.0.43/notecraft_0.0.43_arm64.deb
-Size: 45728344
-MD5sum: d196c3887a4a770a0b42296e44cd5e67
-SHA1: caec8c56cbac2f3f6f094d3af60dc9f849b117cf
-SHA256: ac72886f9b1fedf7508fc6643b91c622d4fc07215777b64d85687d60ca931ea4
-Priority: optional
-Description: NoteCraft desktop app
+Depends: curl, ca-certificates, libc6 (>= 2.39)
+Filename: pool/main/notecraft_0.0.44_all.deb
+Size: 1794
+MD5sum: e0d46e5336d87b8ce309431432141ee9
+SHA1: e37e3aaf176c49367c86f813442c61669616b7e5
+SHA256: f69f15d74535f076dabca25d5c551ba12b2f12d64d8bf984d0035463c1a8c670
+Description: NoteCraft installer
+ Downloads and configures NoteCraft from GitHub Releases.
 
