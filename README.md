@@ -1,0 +1,97 @@
+# CraftRepo (`craft-repo`)
+
+**Español** | [English](README.en.md) | [Português](README.pt.md)
+
+Repositorio multiplataforma automatizado y firmado criptográficamente para distribuir la suite de aplicaciones libres **Craft** (construidas en Rust puro sobre `egui`/`eframe`) con soporte nativo para hardware moderno y legado mediante autodetección inteligente de renderizado (**Wgpu** / **Glow**).
+
+---
+
+## Estado actual y matriz de pruebas
+
+| Plataforma / Gestor | Estado | Hardware de referencia probado | Notas técnicas |
+| :--- | :--- | :--- | :--- |
+| **Android (F-Droid)** | **Probado y operativo** | **Lenovo Tab M10 Plus** (MediaTek Helio P22 / PowerVR GE8320) | Índice firmado (`index-v1` + `index-v2`), descarga directa `HTTP 200` y cambio automático a **Glow (OpenGL ES)**. |
+| **Linux (APT / `.deb`)** | **En pruebas** | **MacBook Pro A1278 (Mid 2012)** — Linux Mint (Intel HD Graphics 4000) | Paquete `.deb` firmado con GPG y autodetección de GPU (**Wgpu / Glow**). |
+| **macOS (MacPorts)** | **En pruebas** | **MacBook Pro A1278 (Mid 2012)** — macOS Ventura (OCLP) | Compilación cruzada con Zig (`x86_64` y `arm64`), `PortIndex` firmado con GPG y soporte **Glow**. |
+| **Linux (DNF / `.rpm`)** | **Publicado (sin prueba física)** | Pendiente de validación en Fedora / RHEL / openSUSE | Metadatos `repomd.xml.asc` firmados con GPG. |
+
+---
+
+## Aplicaciones incluidas y hoja de ruta
+
+* **Disponible ahora:**
+  * **NoteCraft**: Alternativa libre y *offline-first* a OneNote, basada en carpetas y archivos locales (HTML y CommonMark).
+* **Próximas incorporaciones planificadas:**
+  * **MailCraft** (cliente de correo)
+  * **WordCraft** (procesador de textos)
+  * **GridCraft** (hojas de cálculo)
+  * **DeckCraft** (presentaciones)
+  * **PdfCraft** (visor y editor de documentos PDF)
+  * **FigCraft** (diseño vectorial y prototipado)
+
+---
+
+## Instrucciones de instalación
+
+### 1. Android (F-Droid) — *Plenamente probado*
+
+1. Abre el cliente oficial **F-Droid** en tu dispositivo Android.
+2. Ve a **Ajustes** -> **Repositorios** -> **`+`**.
+3. Escanea el código QR disponible en `https://github.io` o añade manualmente la dirección del repositorio:
+   ```text
+   https://github.io
+   ```
+4. Sincroniza el catálogo, busca **NoteCraft** y pulsa **Instalar**.
+
+### 2. Debian / Ubuntu / Linux Mint (APT) — *En pruebas*
+
+Importa la llave pública GPG del repositorio, añade la fuente APT e instala NoteCraft:
+
+```bash
+curl -fsSL https://github.io | sudo gpg --dearmor -o /usr/share/keyrings/craft-repo.gpg
+echo "deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/craft-repo.gpg] https://github.io ./" | sudo tee /etc/apt/sources.list.d/craft-repo.list
+sudo apt update
+sudo apt install notecraft
+```
+
+### 3. Fedora / RHEL / openSUSE (DNF / YUM) — *En pruebas*
+
+```bash
+sudo tee /etc/yum.repos.d/craft-repo.repo << 'EOF'
+[craft-repo]
+name=CraftRepo
+baseurl=https://github.io
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=https://github.io
+EOF
+sudo dnf install notecraft
+```
+
+### 4. macOS (MacPorts) — *En pruebas*
+
+1. Añade el repositorio a `/opt/local/etc/macports/sources.conf` (antes de la línea `rsync://...` por defecto):
+   ```text
+   https://github.io
+   ```
+2. Actualiza el índice e instala NoteCraft:
+   ```bash
+   sudo port sync
+   sudo port install notecraft
+   ```
+   *(Nota: En Macs antiguos con OpenCore Legacy Patcher o GPUs sin soporte completo de Metal, puedes forzar OpenGL ejecutando `NOTECRAFT_RENDERER=glow notecraft`).*
+
+---
+
+## Arquitectura del repositorio
+
+* **GitHub Pages (`gh-pages`)**: Aloja los metadatos firmados (`InRelease`, `repomd.xml.asc`, `PortIndex.asc`, `index-v1.jar`, `index-v2.json`) y el índice navegable estilo Debian FTP.
+* **GitHub Releases**: Aloja los paquetes binarios de escritorio (`.deb`, `.rpm`, `.tar.gz`).
+* **GitLab Package Registry**: Sirve los paquetes `.apk` mediante descarga directa `HTTP/2 200 OK` sin redirecciones `302` para total compatibilidad con el cliente F-Droid.
+
+---
+
+## Licencia
+
+Este proyecto (scripts de empaquetado, automatización CI/CD y configuración de repositorios) se distribuye bajo la licencia **GNU General Public License v3.0 (GPL-3.0)**. Las aplicaciones empaquetadas conservan sus respectivas licencias originales (`MIT` / `Apache-2.0`).
