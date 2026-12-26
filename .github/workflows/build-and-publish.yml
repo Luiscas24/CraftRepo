@@ -361,7 +361,7 @@ jobs:
           with open("fdroid/config.yml", "w") as f:
               f.write("\n".join(line.lstrip() for line in cfg.splitlines()))
           '
-                    GL_HOST="https://gitlab.com"
+          GL_HOST="https://gitlab.com"
           GL_API="/api/v4/projects"
           GL_PROJ="Luiscas24%2Fcraft-repo"
           GL_PROJ_ID=$(curl -fsSL "${GL_HOST}${GL_API}/${GL_PROJ}" | jq -r '.id')
@@ -379,11 +379,10 @@ jobs:
           path = f"/api/v4/projects/{proj_id}/packages/generic/notecraft/{v}"
           release_url = f"{host}{path}"
 
-          # Actualizar index-v1.json dentro de repo/index-v1.jar
+          # Actualizar index-v1.json dentro de repo/index-v1.jar (mantener address en GitHub Pages y poner GitLab en mirrors)
           with zipfile.ZipFile("repo/index-v1.jar", "r") as zin:
               v1 = json.loads(zin.read("index-v1.json").decode("utf-8"))
-          v1["repo"]["address"] = release_url
-          v1["repo"].pop("mirrors", None)
+          v1["repo"]["mirrors"] = [release_url]
           with open("repo/index-v1.json", "w") as f:
               json.dump(v1, f, separators=(",", ":"))
           with zipfile.ZipFile("repo/index-v1.jar", "w", zipfile.ZIP_DEFLATED) as zout:
@@ -392,8 +391,7 @@ jobs:
           # Actualizar repo/index-v2.json y recalcular sha256/size en repo/entry.jar
           if os.path.exists("repo/index-v2.json"):
               v2 = json.load(open("repo/index-v2.json"))
-              v2["repo"]["address"] = release_url
-              v2["repo"].pop("mirrors", None)
+              v2["repo"]["mirrors"] = [{"url": release_url, "isPrimary": True}]
               raw_v2 = json.dumps(v2, separators=(",", ":")).encode("utf-8")
               with open("repo/index-v2.json", "wb") as f:
                   f.write(raw_v2)
