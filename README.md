@@ -49,8 +49,8 @@ Repositorio multiplataforma automatizado y firmado criptográficamente para dist
 Importa la llave pública GPG del repositorio, añade la fuente APT e instala NoteCraft:
 
 ```bash
-curl -fsSL https://github.io | sudo gpg --dearmor -o /usr/share/keyrings/craft-repo.gpg
-echo "deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/craft-repo.gpg] https://github.io ./" | sudo tee /etc/apt/sources.list.d/craft-repo.list
+curl -fsSL https://luiscas24.github.io/craft-repo/KEY.gpg | sudo gpg --dearmor -o /usr/share/keyrings/craft-repo.gpg
+echo "deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/craft-repo.gpg] https://luiscas24.github.io/craft-repo/apt ./" | sudo tee /etc/apt/sources.list.d/craft-repo.list
 sudo apt update
 sudo apt install notecraft
 ```
