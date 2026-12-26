@@ -658,7 +658,7 @@ jobs:
                   out.write(page)
           '
 
-          find . -type f \( -name "*.deb" -o -name "*.rpm" -o -name "*.apk" -o -name "*.tar.gz" \) -delete
+          find . -type f \( -name "*.rpm" -o -name "*.apk" -o -name "*.tar.gz" \) -delete
           rm -rf artifacts staging upload_bin
 
       - name: Deploy repositories to GitHub Pages
