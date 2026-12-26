@@ -363,10 +363,10 @@ jobs:
           git -C /tmp/gitlab-fdroid init -q
           git -C /tmp/gitlab-fdroid checkout -q --orphan main
           git -C /tmp/gitlab-fdroid config user.name "github-actions[bot]"
-          git -C /tmp/gitlab-fdroid config user.email "github-actions[bot]@https://github.com"
+          git -C /tmp/gitlab-fdroid config user.email "github-actions[bot]@github.com"
           git -C /tmp/gitlab-fdroid add .
           git -C /tmp/gitlab-fdroid commit -q -m "chore: update F-Droid APK binary"
-          git -C /tmp/gitlab-fdroid push -f "https://oauth2:${GITLAB_TOKEN}@https://gitlab.com" main
+          git -C /tmp/gitlab-fdroid push -f "https://oauth2:${GITLAB_TOKEN}@gitlab.com/Luiscas24/craft-repo.git" main
           rm -rf /tmp/gitlab-fdroid
 
           cd fdroid
@@ -374,7 +374,7 @@ jobs:
           python3 -c '
           import os, json, zipfile, subprocess, glob
 
-          release_url = "https://gitlab.com"
+          release_url = "https://gitlab.com/Luiscas24/craft-repo/-/raw/main"
 
           # Actualizar index-v1.json dentro de repo/index-v1.jar
           with zipfile.ZipFile("repo/index-v1.jar", "r") as zin:
