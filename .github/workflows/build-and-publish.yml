@@ -326,8 +326,6 @@ jobs:
           cp apt/pool/main/*.deb rpm/*.rpm fdroid/repo/*.apk staging/*.tar.gz upload_bin/
           gh release create "$TAG" upload_bin/* --title "NoteCraft v${VERSION}" --notes "Automated multi-architecture build with Wgpu/Glow auto-detection." || \
           gh release upload "$TAG" upload_bin/* --clobber
-          gh release create "fdroid" fdroid/repo/*.apk --title "F-Droid Binary Mirror" --notes "APK storage mirror for F-Droid repository" || \
-          gh release upload "fdroid" fdroid/repo/*.apk --clobber
 
           # 3. APT signed metadata (apuntando Filename a GitHub Releases)
           cd apt
