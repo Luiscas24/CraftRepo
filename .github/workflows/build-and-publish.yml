@@ -391,10 +391,9 @@ jobs:
               with zipfile.ZipFile("repo/entry.jar", "w", zipfile.ZIP_DEFLATED) as zout:
                   zout.writestr("entry.json", json.dumps(entry, separators=(",", ":")))
 
-          apksigner = sorted(glob.glob("/usr/local/lib/android/sdk/build-tools/*/apksigner"))[-1]
           for jar in ["repo/index-v1.jar", "repo/entry.jar"]:
               if os.path.exists(jar):
-                  subprocess.run([apksigner, "sign", "--ks", "keystore.p12", "--ks-type", "PKCS12", "--ks-key-alias", "craftrepo", "--ks-pass", "pass:", "--key-pass", "pass:", jar], check=True)
+                  subprocess.run(["jarsigner", "-keystore", "keystore.p12", "-storetype", "PKCS12", "-storepass", "", "-keypass", "", jar, "craftrepo"], check=True)
           '
           rm -f keystore.p12
           cd ..
