@@ -41,7 +41,7 @@ Repositorio multiplataforma automatizado y firmado criptográficamente para dist
    ```text
    https://luiscas24.github.io/craft-repo/fdroid/repo
    ```
-<img src="https://luiscas24.github.io/craft-repo/fdroid/repo/index.png" width="30%" height="30%" alt="QR de CraftRepo">
+<img src="https://luiscas24.github.io/craft-repo/fdroid/repo/index.png" width="30%" alt="QR de CraftRepo">
 4. Sincroniza el catálogo, busca **NoteCraft** y pulsa **Instalar**.
 
 ### 2. Debian / Ubuntu / Linux Mint (APT) — *En pruebas*
