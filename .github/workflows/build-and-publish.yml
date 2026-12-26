@@ -361,8 +361,7 @@ jobs:
           with open("fdroid/config.yml", "w") as f:
               f.write("\n".join(line.lstrip() for line in cfg.splitlines()))
           '
-          glab auth login --hostname gitlab.com --token "$GITLAB_TOKEN"
-          glab package upload notecraft "${VERSION}" fdroid/repo/notecraft-android-arm64.apk --repo Luiscas24/craft-repo
+          GITLAB_HOST=gitlab.com glab packages upload fdroid/repo/notecraft-android-arm64.apk --name notecraft --version "${VERSION}" --repo Luiscas24/craft-repo
 
           cd fdroid
           fdroid update --create-metadata
