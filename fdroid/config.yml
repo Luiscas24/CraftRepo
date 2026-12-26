@@ -1,0 +1,9 @@
+repo_url: "https://Luiscas24.github.io/craft-repo/fdroid/repo"
+repo_name: "CraftRepo F-Droid"
+repo_description: "Signed Craft apps repository"
+mirrors:
+- "https://github.com/Luiscas24/craft-repo/releases/download/fdroid"
+keystore: keystore.p12
+repo_keyalias: craftrepo
+keystorepass: ""
+keypass: ""

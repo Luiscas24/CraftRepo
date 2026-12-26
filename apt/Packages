@@ -1,0 +1,28 @@
+Package: notecraft
+Version: 0.0.43-1
+Architecture: arm64
+Maintainer: Luiscas24 <Luiscas24@https://github.com>
+Installed-Size: 114594
+Depends: libc6 (>= 2.39)
+Filename: https://github.com/Luiscas24/craft-repo/releases/download/notecraft-v0.0.43/notecraft_0.0.43_arm64.deb
+Size: 45760136
+MD5sum: 0e10bb9d738174fec49b90d13cc61ab2
+SHA1: 29e65ea333c3c3d42d955cb85bfc7a2943e3b45e
+SHA256: 2eb79ff777100844e7fd827a9520345cb0180b18e3debb7065e04f3e9ebaebb1
+Priority: optional
+Description: NoteCraft desktop app
+
+Package: notecraft
+Version: 0.0.43-1
+Architecture: amd64
+Maintainer: Luiscas24 <Luiscas24@https://github.com>
+Installed-Size: 124192
+Depends: libc6 (>= 2.39)
+Filename: https://github.com/Luiscas24/craft-repo/releases/download/notecraft-v0.0.43/notecraft_0.0.43_amd64.deb
+Size: 48929484
+MD5sum: 1d0b7546185592407c8d2aacab8b3e72
+SHA1: 7593dc9fa1914a2c60632acde2014b094838c4c2
+SHA256: 7ab6afbd8ea1bf46dddfc01f83a679fc246d6c92f6e267350f68757680b498b4
+Priority: optional
+Description: NoteCraft desktop app
+
