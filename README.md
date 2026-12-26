@@ -37,7 +37,7 @@ Repositorio multiplataforma automatizado y firmado criptográficamente para dist
 
 1. Abre el cliente oficial **F-Droid** en tu dispositivo Android.
 2. Ve a **Ajustes** -> **Repositorios** -> **`+`**.
-3. Escanea el código QR disponible en `https://github.io` o añade manualmente la dirección del repositorio:
+3. Escanea el código QR o añade manualmente la dirección del repositorio:
    ```text
    https://luiscas24.github.io/craft-repo/fdroid/repo
    ```
