@@ -307,35 +307,152 @@ jobs:
           REPO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
           GH_REPO: ${{ github.repository }}
           GH_SERVER: ${{ github.server_url }}
+          INSTALLER_SCRIPT: |
+              #!/bin/sh
+              set -e
+              VERSION="__VERSION__"
+              REL_BASE="__REL_BASE__"
+              ARCH="$(dpkg --print-architecture)"
+              URL="${REL_BASE}/notecraft_${VERSION}_${ARCH}.deb"
+              STATE_DIR="/var/lib/notecraft-installer"
+              BACKUP_DIR="${STATE_DIR}/backup"
+              OLD_LIST="${STATE_DIR}/files.list"
+              TMP="$(mktemp -d)"
+              trap 'rm -rf "$TMP"' EXIT
+              echo "Downloading NoteCraft ${VERSION} for ${ARCH}..."
+              if curl -fL --retry 3 --progress-bar -o "$TMP/notecraft.deb" "$URL"; then
+              echo "Download successful."
+              else
+              echo "ERROR: Download failed."
+              if [ -d "$BACKUP_DIR" ]; then
+                  echo "Restoring previous installation from backup..."
+                  cp -a "$BACKUP_DIR"/. /
+                  rm -rf "$BACKUP_DIR"
+                  echo "Previous installation restored."
+              else
+                  echo "No backup available. Installation failed."
+              fi
+              exit 1
+              fi
+              dpkg-deb -x "$TMP/notecraft.deb" "$TMP/root"
+              if [ -f "$OLD_LIST" ]; then
+              echo "Removing previous installed files..."
+              while IFS= read -r f; do
+                  [ -n "$f" ] || continue
+                  if [ -f "/$f" ] || [ -L "/$f" ]; then
+                  rm -f "/$f"
+                  fi
+              done < "$OLD_LIST"
+              fi
+              echo "Installing NoteCraft files..."
+              cp -a "$TMP/root/." /
+              mkdir -p "$STATE_DIR"
+              dpkg-deb -c "$TMP/notecraft.deb" | awk '{print $NF}' | sed 's|^\./||' | grep -v '/$' > "$OLD_LIST"
+              rm -rf "$BACKUP_DIR"
+              ldconfig || true
+              update-desktop-database -q || true
+              gtk-update-icon-cache /usr/share/icons/hicolor || true
+              echo "NoteCraft installed successfully."
+          PREINST_SCRIPT: |
+              #!/bin/sh
+              set -e
+              STATE_DIR="/var/lib/notecraft-installer"
+              BACKUP_DIR="${STATE_DIR}/backup"
+              if [ "$1" = "upgrade" ]; then
+              if [ -f /usr/bin/notecraft ] && [ ! -f "${STATE_DIR}/files.list" ]; then
+                  echo "Detected previous full NoteCraft installation. Creating safety backup..."
+                  mkdir -p "$BACKUP_DIR"
+                  dpkg-query -L notecraft 2>/dev/null | while IFS= read -r f; do
+                  if [ -f "$f" ] || [ -L "$f" ]; then
+                      mkdir -p "${BACKUP_DIR}$(dirname "$f")"
+                      cp -a "$f" "${BACKUP_DIR}$f" 2>/dev/null || true
+                  fi
+                  done
+              fi
+              fi
+          POSTINST_SCRIPT: |
+              #!/bin/sh
+              set -e
+              /usr/bin/notecraft-installer
+          PRERM_SCRIPT: |
+              #!/bin/sh
+              set -e
+              STATE_DIR="/var/lib/notecraft-installer"
+              if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
+              if [ -f "${STATE_DIR}/files.list" ]; then
+                  while IFS= read -r f; do
+                  [ -n "$f" ] || continue
+                  if [ -f "/$f" ] || [ -L "/$f" ]; then
+                      rm -f "/$f"
+                  fi
+                  done < "${STATE_DIR}/files.list"
+              fi
+              fi
+          POSTRM_SCRIPT: |
+              #!/bin/sh
+              set -e
+              STATE_DIR="/var/lib/notecraft-installer"
+              if [ "$1" = "purge" ]; then
+              rm -rf "$STATE_DIR"
+              fi
         run: |
           echo "$GPG_PRIVATE_KEY" | gpg --batch --import
           KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '/^sec:/ {print $5; exit}')
-          mkdir -p apt/pool/main rpm fdroid/repo macports/editors/notecraft staging
-
-          find artifacts -name "*.deb" -exec cp {} apt/pool/main/ \;
+          mkdir -p apt/pool/main rpm fdroid/repo macports/editors/notecraft staging upload_bin
+          find artifacts -name "*.deb" -exec cp {} upload_bin/ \;
           find artifacts -name "*.rpm" -exec cp {} rpm/ \;
           find artifacts -name "*.apk" -exec cp {} fdroid/repo/ \;
           find artifacts -name "*.tar.gz" -exec cp {} staging/ \;
-
+          cp rpm/*.rpm upload_bin/
+          cp fdroid/repo/*.apk upload_bin/
+          cp staging/*.tar.gz upload_bin/
           TAR_X64=$(basename $(find staging -name "*x86_64*.tar.gz" | head -n1))
           TAR_ARM=$(basename $(find staging -name "*aarch64*.tar.gz" | head -n1))
           VERSION=$(echo "$TAR_X64" | sed -E 's/notecraft-([0-9.]+)-macos-.*/\1/')
           TAG="notecraft-v${VERSION}"
           REL_BASE="${GH_SERVER}/${GH_REPO}/releases/download/${TAG}"
-
           # 1. Firmar RPMs antes de subirlos a GitHub Releases
           rpm --define "_gpg_name $KEY_ID" --define "_gpg_sign_cmd_extra_args --batch --yes" --addsign rpm/*.rpm
-
-          # 2. Subir todos los binarios pesados al GitHub Release (hasta 2 GB por archivo)
-          mkdir -p upload_bin
-          cp apt/pool/main/*.deb rpm/*.rpm fdroid/repo/*.apk staging/*.tar.gz upload_bin/
+          # 2. Subir todos los binarios pesados al GitHub Release
           gh release create "$TAG" upload_bin/* --title "NoteCraft v${VERSION}" --notes "Automated multi-architecture build with Wgpu/Glow auto-detection." || \
           gh release upload "$TAG" upload_bin/* --clobber
-
-          # 3. APT signed metadata (apuntando Filename a GitHub Releases)
+          # 3. Build lightweight APT installer package (cartucho)
+          DEB_REF=$(find upload_bin -name "*amd64.deb" | head -n1)
+          REAL_DEPENDS=$(dpkg-deb -f "$DEB_REF" Depends || true)
+          PKG_DIR="installer-pkg"
+          rm -rf "$PKG_DIR"
+          mkdir -p "$PKG_DIR/DEBIAN" "$PKG_DIR/usr/bin"
+          echo "$INSTALLER_SCRIPT" > "$PKG_DIR/usr/bin/notecraft-installer"
+          sed -i "s|__VERSION__|${VERSION}|g" "$PKG_DIR/usr/bin/notecraft-installer"
+          sed -i "s|__REL_BASE__|${REL_BASE}|g" "$PKG_DIR/usr/bin/notecraft-installer"
+          chmod 755 "$PKG_DIR/usr/bin/notecraft-installer"
+          echo "$PREINST_SCRIPT" > "$PKG_DIR/DEBIAN/preinst"
+          chmod 755 "$PKG_DIR/DEBIAN/preinst"
+          echo "$POSTINST_SCRIPT" > "$PKG_DIR/DEBIAN/postinst"
+          chmod 755 "$PKG_DIR/DEBIAN/postinst"
+          echo "$PRERM_SCRIPT" > "$PKG_DIR/DEBIAN/prerm"
+          chmod 755 "$PKG_DIR/DEBIAN/prerm"
+          echo "$POSTRM_SCRIPT" > "$PKG_DIR/DEBIAN/postrm"
+          chmod 755 "$PKG_DIR/DEBIAN/postrm"
+          if [ -n "$REAL_DEPENDS" ]; then
+            DEP_LINE="curl, ca-certificates, ${REAL_DEPENDS}"
+          else
+            DEP_LINE="curl, ca-certificates"
+          fi
+          printf '%s\n' \
+            'Package: notecraft' \
+            "Version: ${VERSION}" \
+            'Architecture: all' \
+            'Maintainer: Luiscas24 <Luiscas24@https://github.com>' \
+            "Depends: ${DEP_LINE}" \
+            'Description: NoteCraft installer' \
+            ' Downloads and configures NoteCraft from GitHub Releases.' \
+            > "$PKG_DIR/DEBIAN/control"
+          dpkg-deb --build --root-owner-group "$PKG_DIR" "apt/pool/main/notecraft_${VERSION}_all.deb"
+          rm -rf "$PKG_DIR"
+          # Generate APT metadata
           cd apt
           dpkg-scanpackages --multiversion pool/ > Packages
-          sed -i "s|^Filename: pool/main/|Filename: ${REL_BASE}/|" Packages
           gzip -kf Packages
           apt-ftparchive release . > Release
           gpg --batch --yes -abs -o Release.gpg Release
