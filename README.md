@@ -39,7 +39,7 @@ Repositorio multiplataforma automatizado y firmado criptográficamente para dist
 2. Ve a **Ajustes** -> **Repositorios** -> **`+`**.
 3. Escanea el código QR disponible en `https://github.io` o añade manualmente la dirección del repositorio:
    ```text
-   https://github.io
+   https://luiscas24.github.io/craft-repo/fdroid/repo
    ```
 4. Sincroniza el catálogo, busca **NoteCraft** y pulsa **Instalar**.
 
