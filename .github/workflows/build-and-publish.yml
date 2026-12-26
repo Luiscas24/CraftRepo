@@ -88,8 +88,32 @@ jobs:
         run: |
           mkdir -p ../out
           cargo build --release -p notecraft --target ${{ matrix.target }}
-          cargo deb -p notecraft --no-build --target ${{ matrix.target }} -o ../out/notecraft_${{ env.VERSION }}_${{ matrix.arch }}.deb --maintainer "Luiscas24 <Luiscas24@https://github.com>"
-          fpm -s deb -t rpm -p ../out/notecraft-${{ env.VERSION }}-1.${{ matrix.arch }}.rpm ../out/notecraft_${{ env.VERSION }}_${{ matrix.arch }}.deb
+          DEB_FILE="../out/notecraft_${{ env.VERSION }}_${{ matrix.arch }}.deb"
+          cargo deb -p notecraft --no-build --target ${{ matrix.target }} -o "$DEB_FILE" --maintainer "Luiscas24 <Luiscas24@https://github.com>"
+
+          if ! dpkg-deb -c "$DEB_FILE" | grep -q '\.desktop$'; then
+            echo "Injecting .desktop and icon into $DEB_FILE..."
+            DEB_TMP="$(mktemp -d)"
+            dpkg-deb -R "$DEB_FILE" "$DEB_TMP"
+            mkdir -p "$DEB_TMP/usr/share/applications" "$DEB_TMP/usr/share/icons/hicolor/256x256/apps"
+            ICON_SRC=$(find packaging assets -type f \( -name "*notecraft*.png" -o -name "icon*.png" \) | head -n1)
+            [ -n "$ICON_SRC" ] && cp "$ICON_SRC" "$DEB_TMP/usr/share/icons/hicolor/256x256/apps/notecraft.png"
+            printf '%s\n' \
+              '[Desktop Entry]' \
+              'Name=NoteCraft' \
+              'Comment=Clean-room OneNote alternative built in Rust' \
+              'Exec=/usr/bin/notecraft %U' \
+              'Icon=notecraft' \
+              'Terminal=false' \
+              'Type=Application' \
+              'Categories=Office;Utility;' \
+              'StartupWMClass=notecraft' \
+              > "$DEB_TMP/usr/share/applications/notecraft.desktop"
+            dpkg-deb --build --root-owner-group "$DEB_TMP" "$DEB_FILE"
+            rm -rf "$DEB_TMP"
+          fi
+
+          fpm -s deb -t rpm -p ../out/notecraft-${{ env.VERSION }}-1.${{ matrix.arch }}.rpm "$DEB_FILE"
       - uses: actions/upload-artifact@v7
         with:
           name: linux-${{ matrix.arch }}
@@ -312,7 +336,14 @@ jobs:
               set -e
               VERSION="__VERSION__"
               REL_BASE="__REL_BASE__"
+              SHA256_AMD64="__SHA256_AMD64__"
+              SHA256_ARM64="__SHA256_ARM64__"
               ARCH="$(dpkg --print-architecture)"
+              case "$ARCH" in
+                amd64) EXPECTED_SHA256="$SHA256_AMD64" ;;
+                arm64) EXPECTED_SHA256="$SHA256_ARM64" ;;
+                *) echo "ERROR: Unsupported architecture: $ARCH"; exit 1 ;;
+              esac
               URL="${REL_BASE}/notecraft_${VERSION}_${ARCH}.deb"
               STATE_DIR="/var/lib/notecraft-installer"
               BACKUP_DIR="${STATE_DIR}/backup"
@@ -321,7 +352,20 @@ jobs:
               trap 'rm -rf "$TMP"' EXIT
               echo "Downloading NoteCraft ${VERSION} for ${ARCH}..."
               if curl -fL --retry 3 --progress-bar -o "$TMP/notecraft.deb" "$URL"; then
-              echo "Download successful."
+              echo "Download successful. Verifying SHA256 checksum..."
+              ACTUAL_SHA256="$(sha256sum "$TMP/notecraft.deb" | awk '{print $1}')"
+              if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
+                  echo "ERROR: SHA256 checksum mismatch!"
+                  echo "Expected: $EXPECTED_SHA256"
+                  echo "Actual:   $ACTUAL_SHA256"
+                  if [ -d "$BACKUP_DIR" ]; then
+                      echo "Restoring previous installation from backup..."
+                      cp -a "$BACKUP_DIR"/. /
+                      rm -rf "$BACKUP_DIR"
+                  fi
+                  exit 1
+              fi
+              echo "Checksum verified."
               else
               echo "ERROR: Download failed."
               if [ -d "$BACKUP_DIR" ]; then
@@ -422,9 +466,13 @@ jobs:
           PKG_DIR="installer-pkg"
           rm -rf "$PKG_DIR"
           mkdir -p "$PKG_DIR/DEBIAN" "$PKG_DIR/usr/bin"
+          SHA256_AMD64=$(sha256sum "upload_bin/notecraft_${VERSION}_amd64.deb" | awk '{print $1}')
+          SHA256_ARM64=$(sha256sum "upload_bin/notecraft_${VERSION}_arm64.deb" | awk '{print $1}')
           echo "$INSTALLER_SCRIPT" > "$PKG_DIR/usr/bin/notecraft-installer"
           sed -i "s|__VERSION__|${VERSION}|g" "$PKG_DIR/usr/bin/notecraft-installer"
           sed -i "s|__REL_BASE__|${REL_BASE}|g" "$PKG_DIR/usr/bin/notecraft-installer"
+          sed -i "s|__SHA256_AMD64__|${SHA256_AMD64}|g" "$PKG_DIR/usr/bin/notecraft-installer"
+          sed -i "s|__SHA256_ARM64__|${SHA256_ARM64}|g" "$PKG_DIR/usr/bin/notecraft-installer"
           chmod 755 "$PKG_DIR/usr/bin/notecraft-installer"
           echo "$PREINST_SCRIPT" > "$PKG_DIR/DEBIAN/preinst"
           chmod 755 "$PKG_DIR/DEBIAN/preinst"
@@ -633,7 +681,8 @@ jobs:
                   full = os.path.join(root, f)
                   st = os.stat(full)
                   dt = datetime.datetime.fromtimestamp(st.st_mtime, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M")
-                  href = f"{rel_base}/{html.escape(f)}" if f.endswith(bin_exts) else html.escape(f)
+                  is_external_bin = f.endswith(bin_exts) and not f.endswith("_all.deb")
+                  href = f"{rel_base}/{html.escape(f)}" if is_external_bin else html.escape(f)
                   rows.append(f"<tr><td><a href=\"{href}\">{html.escape(f)}</a></td><td>{dt}</td><td>{fmt_size(st.st_size)}</td></tr>")
 
               page = f"""<!DOCTYPE html>
