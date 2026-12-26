@@ -361,16 +361,22 @@ jobs:
           with open("fdroid/config.yml", "w") as f:
               f.write("\n".join(line.lstrip() for line in cfg.splitlines()))
           '
+                    GL_HOST="https://gitlab.com"
+          GL_API="/api/v4/projects"
+          GL_PROJ="Luiscas24%2Fcraft-repo"
+          GL_PROJ_ID=$(curl -fsSL "${GL_HOST}${GL_API}/${GL_PROJ}" | jq -r '.id')
+
           GITLAB_HOST=gitlab.com glab packages upload fdroid/repo/notecraft-android-arm64.apk --name notecraft --version "${VERSION}" --repo Luiscas24/craft-repo
 
           cd fdroid
           fdroid update --create-metadata
-          VERSION="$VERSION" python3 -c '
+          VERSION="$VERSION" GL_PROJ_ID="$GL_PROJ_ID" python3 -c '
           import os, json, zipfile, subprocess, hashlib
 
           v = os.environ["VERSION"]
+          proj_id = os.environ["GL_PROJ_ID"]
           host = "https://gitlab.com"
-          path = f"/api/v4/projects/Luiscas24%2Fcraft-repo/packages/generic/notecraft/{v}"
+          path = f"/api/v4/projects/{proj_id}/packages/generic/notecraft/{v}"
           release_url = f"{host}{path}"
 
           # Actualizar index-v1.json dentro de repo/index-v1.jar
